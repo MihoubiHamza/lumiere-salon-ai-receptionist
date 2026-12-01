@@ -7,7 +7,8 @@
 - Book_Appointment's description explains `ALREADY_BOOKED`; Sanitize AI Output accepts it as proof for "it is booked" (otherwise that true reply would be replaced by the fallback).
 - Caught by the tests during the change: a first version crashed every booking without a conflict; fixed before commit.
 - **Tests:** new Z11 (WhatsApp and Instagram keys; another customer; the reply passes). `npm test`: 33 suite runs, 332 default + 295 France, 0 failed.
-- **Rebuilt:** all workflows of both configurations. Deployment: see the next entry.
+- **Rebuilt:** all workflows of both configurations.
+- **Redeployed (owner approved, same day):** the 6 website-demo workflows only (France build, backup of the previous live version in `D:\lumiere-n8n-backups\2026-12-01-b\`), verified identical to the repository, published. Live re-test: a repeated "oui, je confirme" after the booking got "c'est bien confirmé", the lookup showed one appointment, the test booking was cancelled. The demo saves no execution data, so whether the AI re-called Book in that run is not visible; the engine path is covered by Z11.
 
 ## Deployed: website demo, France build (2026-12-01)
 
