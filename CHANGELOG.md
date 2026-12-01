@@ -10,7 +10,8 @@
 - Sanitize AI Output: a "booked" claim with only Check_Availability in the turn passes when that result says ALREADY_BOOKED (it is true); after a plain BUSY it is still refused.
 - The first version also called a different service at the same start "already booked"; tests CH11 and C3 caught it before commit.
 - **Tests:** new Z12 (same slot, longer service at the same start, another customer, the reply passes or is refused). `npm test`: 33 suite runs, 333 default + 296 France, 0 failed.
-- **Rebuilt:** all workflows of both configurations. Deployment: see below once redeployed.
+- **Rebuilt:** all workflows of both configurations.
+- **Redeployed (owner approved, same day):** the 6 website-demo workflows only (France build; previous live version backed up in `D:\lumiere-n8n-backups\2026-12-01-c\`), verified identical to the repository, published. Live re-test of the failing scenario: an extra "yes" after the booking got "already confirmed in our system", "so I'm definitely booked?" got "yes"; the test booking was cancelled.
 
 ## Booking: the customer's own appointment is "already booked", not "taken" (2026-12-01)
 
