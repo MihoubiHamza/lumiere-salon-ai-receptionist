@@ -17,7 +17,7 @@ const A = '213555000001', B = '213555000002';
 const one = async (env, f) => (await runAll(env, [f]))[0];
 const status = (r) => String(r.result || '').split(':')[0].split(' (')[0];
 const reasonOf = (r) => (/^CONFIRMATION_INVALID \(([a-z_]+)\)/.exec(String(r.result)) || [])[1] || String(r.result);
-const ms = (d, t) => Date.parse(d + 'T' + t + ':00+01:00');
+const ms = (d, t) => H.localMs(d, t);
 const appts = (env) => env.cal.events(CAL).filter((e) => e.status !== 'cancelled' && !/^lumierelock/.test(e.id));
 const span = (e) => e.start.dateTime.slice(0, 16) + '-' + e.end.dateTime.slice(11, 16);
 const snap = (env, id) => JSON.stringify((({ summary, description, start, end, status: st }) => ({ summary, description, start, end, st }))(env.cal.store(CAL).get(id).cur));

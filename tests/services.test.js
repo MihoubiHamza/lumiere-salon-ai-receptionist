@@ -24,8 +24,7 @@ const resolve = (v) => E.resolveServices(v);
 const minutes = (v) => { const r = resolve(v); if (r.error) throw new Error(r.error.message); return r.minutes; };
 const code = (v) => { const r = resolve(v); return r.error ? r.error.status : 'OK'; };
 function seedAppt(env, id, time, dur) {
-  const s = Date.parse(DAY + 'T' + time + ':00+01:00');
-  return env.cal.seed(CAL, { id, summary: 'Other - x', description: 'Phone: 213555999999. Notes: seeded', start: { dateTime: DAY + 'T' + time + ':00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + dur * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  return env.cal.seed(CAL, { id, summary: 'Other - x', description: 'Phone: 213555999999. Notes: seeded', start: { dateTime: H.localIso(DAY, time), timeZone: H.CFG.TIMEZONE }, end: { dateTime: H.localIso(DAY, time, dur), timeZone: H.CFG.TIMEZONE } });
 }
 
 // ================================================================= catalogue

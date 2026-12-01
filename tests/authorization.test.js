@@ -26,9 +26,8 @@ const FB = (sid) => 'fb:' + PAGE + ':' + sid;
 const readWf = (f) => JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
 
 function seed(env, id, owner, time, summary, notes) {
-  const s = Date.parse(DAY + 'T' + time + ':00+01:00');
   const description = (/^(ig|fb):/.test(owner) ? 'Customer: ' + owner : owner ? 'Phone: ' + owner : '') + (owner ? '. Notes: ' : '') + (notes || 'seeded');
-  return env.cal.seed(CAL, { id, summary, description, start: { dateTime: DAY + 'T' + time + ':00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + 30 * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  return env.cal.seed(CAL, { id, summary, description, start: { dateTime: H.localIso(DAY, time), timeZone: H.CFG.TIMEZONE }, end: { dateTime: H.localIso(DAY, time, 30), timeZone: H.CFG.TIMEZONE } });
 }
 const state = (env, id) => { const e = env.cal.store(CAL).get(id).cur; return e.status === 'cancelled' ? 'cancelled' : e.start.dateTime.slice(11, 16); };
 // The identity each channel's workflow really sends (server-set, see AZ1).
@@ -170,7 +169,7 @@ test('AZ6 cross-channel: no channel reaches another channel\'s booking - same di
 test('AZ7 legitimate access: each verified customer finds, cancels and moves its own appointments (WhatsApp incl. legacy and staff-made events)', async () => {
   const env = makeEnv({ seed: 806 });
   seed(env, 'wa1', SARA, '10:00', 'Sara Benali - Manicure'); // "Phone: <number>" (bot-written, also before customer keys)
-  env.cal.seed(CAL, { id: 'staff1', summary: 'Sara (phone booking)', description: 'call 0555 00 00 01', start: { dateTime: DAY + 'T13:00:00+01:00' }, end: { dateTime: DAY + 'T13:30:00+01:00' } }); // staff-made, verified number in the text
+  env.cal.seed(CAL, { id: 'staff1', summary: 'Sara (phone booking)', description: 'call 0555 00 00 01', start: { dateTime: H.localIso(DAY, '13:00') }, end: { dateTime: H.localIso(DAY, '13:30') } }); // staff-made, verified number in the text
   seed(env, 'ig1', IG(SID), '11:00', 'Lina Haddad - Haircut', 'Instagram - Tel: +34600000009 | Lina Haddad');
   seed(env, 'fb1', FB(SID), '12:00', 'Lucia Fernandez - Manicure', 'Messenger - Tel: +34600000000 | Lucia');
   const f = { wa: await one(env, () => callTool(env, 'find', findIn(who.wa(SARA)))), ig: await one(env, () => callTool(env, 'find', findIn(who.ig(SID)))), fb: await one(env, () => callTool(env, 'find', findIn(who.fb(SID)))) };

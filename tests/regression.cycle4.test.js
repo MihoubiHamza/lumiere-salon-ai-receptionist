@@ -148,4 +148,26 @@ test('Z7 an Arabic booking confirmation that gives the length ("30 دقيقة") 
   }
 });
 
+test('Z8 Maghrebi Arabic: "I booked it for you" without a Book call is refused, with a real booking it passes; the AI is told the script of each message (live test 2026-12-01)', async () => {
+  const BOOKED = [{ action: { tool: 'Book_Appointment' }, observation: 'SUCCESS: Booked "Khadija - Manicure" on 2026-10-10 16:00-16:45' }];
+  const cases = [
+    ['مرحبا خديجة، هاني حجزت ليك الموعد ديالك نهار السبت على الساعة 16:00.', [], false],
+    ['Wakha, 7jezt lik rdv nhar sebt 3la 16:00.', [], false],
+    ['Wakha, t-reservat lik le rdv: ghedwa 3la 15:00.', [], false],
+    ['مرحبا خديجة، هاني حجزت ليك الموعد ديالك نهار السبت على الساعة 16:00.', BOOKED, true],
+    ['واش بغيتي نحجز ليك نهار السبت على 16:00؟', [], true], // a question, not a claim
+  ];
+  for (const [output, steps, passes] of cases) {
+    const env = H.makeEnv({ seed: 42, ai: { behave: () => ({ output, tools: async () => steps }) } });
+    await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text: 'salam, bghit rdv nhar sebt' }))]);
+    const got = env.rec.sends.filter((s) => s.to === P1).map((s) => s.text);
+    assert.strictEqual(got[0] === output, passes, (passes ? 'refused: ' : 'passed: ') + output + ' -> ' + got[0].slice(0, 60));
+  }
+  for (const [text, script] of [['salam, bghit rdv nhar sebt', 'Latin letters'], ['السلام عليكم، كاين موعد غدوة؟', 'Arabic letters']]) {
+    const env = H.makeEnv({ seed: 43, ai: { behave: () => ({ output: 'OK' }) } });
+    await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text }))]);
+    assert.ok(env.rec.ai[0].prompt.indexOf('(this message is written in ' + script + ')') >= 0, text + ': ' + env.rec.ai[0].prompt.slice(-400));
+  }
+});
+
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));

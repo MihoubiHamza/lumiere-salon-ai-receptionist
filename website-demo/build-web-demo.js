@@ -366,22 +366,30 @@ const WEB_CONTEXT_CODE = `// Web intake: same output shape as the WhatsApp versi
 const v = $('Safety Gate').first().json;
 
 // Language of THIS message, so Yasmine answers in the visitor's language
-// (English, French, Spanish or Arabic), whatever the website button says.
+// (English, French, Spanish, Modern Standard Arabic or Maghrebi Arabic), whatever the website button says.
 // FUNCTION words only (plus accents): service names such as "balayage",
 // "manicure" or "brushing" are shared between languages and must not decide it.
 const ES = new Set(['hola','buenas','buenos','gracias','quiero','quisiera','querría','queria','tenéis','teneis','tienes','tiene','tienen','tenemos','hay','para','por','favor','cita','citas','mañana','manana','cuánto','cuanto','cuesta','cuestan','precio','precios','puedo','puede','podéis','podeis','podría','podria','reservar','reserva','cambiar','cancelar','anular','una','unos','unas','el','los','las','del','al','qué','sí','con','corte','pelo','uñas','unas','tratamiento','tratamientos','sábado','sabado','domingo','lunes','martes','miércoles','miercoles','jueves','viernes','disponibilidad','hora','horas','horario','estoy','soy','está','esta','este','también','tambien','vale','dónde','donde','cómo','como','cuándo','cuando','mi','tu','vosotros','ustedes','usted','me','gustaría','gustaria','hacer','tinte','peinado']);
 const FR = new Set(['je','j','vous','vos','votre','nous','bonjour','bonsoir','salut','est','est-ce','sont','pour','voudrais','veux','voulais','voudrait','oui','non','avec','le','les','des','une','du','au','aux','quel','quels','quelle','quelles','qu','quoi','c','svp','stp','mon','ma','mes','comment','combien','pouvez','peux','puis','faire','avoir','ai','suis','il','elle','ce','cette','dans','sur','pas','très','bien','horaires','tarifs','coûte','coute','demain','merci','prendre','rendez-vous','coupe','cheveux','samedi','lundi','mardi','mercredi','jeudi','vendredi','dimanche']);
 const EN = new Set(['hi','hello','hey','can','i','book','booking','appointment','appointments','the','please','thanks','thank','you','is','are','there','my','what','when','how','do','does','have','tomorrow','today','monday','tuesday','wednesday','thursday','friday','saturday','sunday','want','would','like','available','availability','any','open','price','prices','much','cost','cancel','change','reschedule','yes','morning','afternoon','time','free','need','an','for','to','at','it','of','this','that','tell','about','your','haircut','hair','nails','treatments','book?']);
+// Maghrebi Arabic (Algerian, Moroccan, Tunisian dialect) markers: words that are clearly dialect and not
+// ordinary French / Spanish / English ("salam", "daba", "fin", "ana" are left out on purpose).
+const DZ = new Set(['kayen','kayn','kain','kayna','wach','wech','wesh','wash','bghit','bghina','nheb','nhab','nhebb','3andkom','3andek','3ndkom','andkom','ghedwa','ghodwa','ghadwa','lyoum','lyouma','chhal','ch7al','sh7al','chhel','bezaf','bzaf','mlih','mzyan','mezyan','sahit','khti','khouya','wakha','waxa','ewa','labas','rani','raki','kifach','kifash','imta','wa9tach','waqtach','lwa9t','machi','walo','smiti','smiyti','barcha','tawa','nchoufek','ntsena','bsaha','yaatik','ya3tik','mabghitch']);
+const DZ_AR = ['كاين','كاينة','واش','بغيت','نحب','غدوة','ليوم','شحال','بزاف','مليح','مزيان','صحيت','ختي','خويا','وخا','راني','كيفاش','وقتاش','درك','دابا','توا','ماشي','والو','برشا','نتلاقاو'];
 function detectLang(text) {
   const t = String(text || '').toLowerCase();
   const arabic = (t.match(/[\\u0600-\\u06FF]/g) || []).length, latin = (t.match(/[a-zà-ÿ]/g) || []).length;
-  if (arabic > latin) return 'arabic';
+  if (arabic > latin) return DZ_AR.some((w) => t.indexOf(w) >= 0) ? 'maghrebi_ar' : 'arabic';
   if (!latin) return '';
   const words = t.match(/[a-zà-ÿ0-9]+(?:-[a-zà-ÿ]+)*/g) || [];
+  const dz = words.filter((w) => DZ.has(w)).length;
   const es = words.filter((w) => ES.has(w)).length + (/[ñ¿¡]/.test(t) ? 2 : 0) + words.filter((w) => /[áíóú]/.test(w) && !ES.has(w)).length;
   const fr = words.filter((w) => FR.has(w)).length + words.filter((w) => /[èêàçùâîôœë]/.test(w) && !FR.has(w)).length;
   const en = words.filter((w) => EN.has(w)).length;
   const best = Math.max(es, fr, en);
+  // The dialect in Latin letters: two markers, or one that outweighs the other languages (a mostly
+  // French message with one dialect word stays French - the visitor clearly reads French).
+  if (dz >= 2 || (dz && dz >= best)) return 'maghrebi';
   if (!best) return '';
   const top = [['spanish', es], ['french', fr], ['english', en]].filter((x) => x[1] === best).map((x) => x[0]);
   if (top.length === 1) return top[0];
@@ -395,7 +403,9 @@ const LINES = {
   english: 'English - reply in English.',
   french: 'French - reply in French.',
   spanish: 'Spanish - reply in natural, standard Spanish.',
-  arabic: 'Arabic letters - reply in clear Modern Standard Arabic.',
+  arabic: 'Arabic letters - reply in clear Modern Standard Arabic (or in the simple dialect if the message is Maghrebi Arabic).',
+  maghrebi_ar: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Arabic letters - reply in that dialect, simple and polite, in Arabic letters (see LANGUAGE CONSTRAINTS).',
+  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Latin letters (Arabizi, possibly mixed with French) - reply in that dialect, simple and polite, in Latin letters (see LANGUAGE CONSTRAINTS).',
   '': 'no clear language in this message (e.g. "ok") - keep the language of the conversation so far; if this is the first message, use ' + site + '.',
 };
 const langLine = 'Visitor language (detected from this message): ' + LINES[msgLang] + ' Website language button: ' + site + '.';
@@ -431,7 +441,7 @@ let reply = String(san.output || '').trim();
 // the chips and notices follow the language detected in the visitor's message;
 // the reply's script and the website button are the fallbacks.
 const arabicChars = (reply.match(/[\\u0600-\\u06FF]/g) || []).length, latinChars = (reply.match(/[A-Za-zÀ-ÿ]/g) || []).length;
-const fromMsg = { english: 'en', french: 'fr', spanish: 'es', arabic: 'ar' }[d.msgLang] || '';
+const fromMsg = { english: 'en', french: 'fr', spanish: 'es', arabic: 'ar', maghrebi_ar: 'ar' }[d.msgLang] || '';
 const replyArabic = arabicChars > latinChars;
 let uiLang = fromMsg || d.lang;
 if (replyArabic && uiLang !== 'ar') uiLang = 'ar';
@@ -487,7 +497,7 @@ const DEMO_RULES = `
 
 ## WEBSITE DEMO (READ FIRST - OVERRIDES ANY CONFLICTING RULE BELOW)
 - This is a PUBLIC DEMO in a chat window on a website, with a FICTIONAL salon. The person writing is a visitor trying the demo (often a salon owner). Every rule below about "the customer" applies to the visitor.
-- LANGUAGE: reply in the same language as the visitor's message: English -> English, French -> French, Spanish -> Spanish, Arabic -> Modern Standard Arabic. The message header gives the visitor language detected from their message: ALWAYS follow it.
+- LANGUAGE: reply in the same language as the visitor's message: English -> English, French -> French, Spanish -> Spanish, Modern Standard Arabic -> Modern Standard Arabic, Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) -> that dialect in the same script (Arabic or Latin letters). The message header gives the visitor language detected from their message: ALWAYS follow it.
 - SHORT ACKNOWLEDGEMENTS: "ok", "vale", "perfecto", "merci", "thanks", "شكرا", "👍" are not unclear messages. In a conversation they confirm or thank: react naturally (confirm what was agreed, or ask if you can help with anything else). Never answer them with "I didn't understand".
 - PLAIN TEXT: the website chat shows plain text only - no markdown such as *, _ or #.
 - PRIVACY: never ask for real personal details. When you ask for the name, ask for a first and family name and say that a fake name is fine. The service is ONLY one (or several) of: {{ ${CX}.servicesList }}. Never ask about health, and never repeat health details the visitor volunteers.

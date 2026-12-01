@@ -17,6 +17,19 @@ function wf(key) { if (!cache[key]) cache[key] = JSON.parse(fs.readFileSync(path
 const { createZone } = require(path.join(ROOT, 'engine', 'zone.js'));
 const { DateTime } = require('luxon');
 const zone = (tz) => createZone(tz || CFG.TIMEZONE, DateTime);
+// A salon wall-clock time in THIS configuration's zone (Algiers, Paris, ...) as the instant and as a
+// Google Calendar dateTime with the offset in force then, plus addMin minutes of real time. Fixtures
+// use it instead of a hard-coded "+01:00", so every suite runs on every build profile.
+function localMs(date, hhmm) {
+  const z = zone(); const [y, mo, d] = date.split('-').map(Number); const [h, mi] = hhmm.split(':').map(Number);
+  const r = z.toMs(y, mo, d, h, mi, 0);
+  if (r.error) throw new Error('localMs: ' + date + ' ' + hhmm + ' is ' + r.error + ' in ' + CFG.TIMEZONE);
+  return r.ms;
+}
+function localIso(date, hhmm, addMin) {
+  const z = zone(); const ms = localMs(date, hhmm) + (addMin || 0) * 60000; const p = z.parts(ms); const pad = (n) => String(n).padStart(2, '0');
+  return p.y + '-' + pad(p.mo) + '-' + pad(p.d) + 'T' + pad(p.h) + ':' + pad(p.mi) + ':00' + z.offStr(ms);
+}
 
 // Monday 2026-10-05 08:00 Africa/Algiers
 const START = Date.UTC(2026, 9, 5, 7, 0, 0);
@@ -209,4 +222,4 @@ const at = (env, ms, fn) => async () => { await env.sim.sleep(ms); return fn(); 
 // A catalogue service (salon-info.js) of a given length in minutes, for tests that only care about the length.
 const SVC_FOR = { 30: 'mens_cut', 45: 'manicure', 60: 'womens_cut', 90: 'root_colour', 120: 'full_colour', 150: 'keratin', 180: 'balayage', 240: 'balayage,womens_cut' };
 const svcFor = (min) => { if (!SVC_FOR[min]) throw new Error('no catalogue service of ' + min + ' min'); return SVC_FOR[min]; };
-module.exports = { zone, OUT_ROOT, svcFor, makeEnv, callTool, callConfirmed, CONF, deliver, waMessage, runAll, at, wf, mutate, CFG, START, STAFF, ROOT, FILES, KillSignal, _mainHooks: mainHooks };
+module.exports = { zone, localMs, localIso, OUT_ROOT, svcFor, makeEnv, callTool, callConfirmed, CONF, deliver, waMessage, runAll, at, wf, mutate, CFG, START, STAFF, ROOT, FILES, KillSignal, _mainHooks: mainHooks };

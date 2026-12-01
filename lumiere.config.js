@@ -16,10 +16,10 @@
 //
 // BUILD PROFILES. Without LUMIERE_PROFILE this file is the default configuration
 // (Africa/Algiers): its workflows are the files in this folder. A profile
-// (profiles/<name>/profile.js, e.g. "uk") changes a few values and has its OWN copies
+// (profiles/<name>/profile.js, e.g. "fr") changes a few values and has its OWN copies
 // of every generated workflow under profiles/<name>/, so the two configurations
 // never overwrite each other and each one builds and checks on its own:
-//   $env:LUMIERE_PROFILE = 'uk'; node tools/build-workflows.js; ...; Remove-Item Env:LUMIERE_PROFILE
+//   $env:LUMIERE_PROFILE = 'fr'; node tools/build-workflows.js; ...; Remove-Item Env:LUMIERE_PROFILE
 // ============================================================================
 const config = {
   // ---- Google Calendar (SETUP.md step 1)
@@ -41,6 +41,8 @@ const config = {
   // Luxon (engine/zone.js), including daylight saving time; the build only checks
   // that the name is a real IANA zone. Profiles (below) may set another zone.
   TIMEZONE: 'Africa/Algiers',
+  // ---- Country calling code (digits only) for a national number typed without one: 0555... -> 213555...
+  PHONE_COUNTRY_CODE: '213',
 
   // ---- Chat model (OpenRouter model id) of every AI Agent: WhatsApp, Messenger, Instagram and
   // the website demo. google/gemini-2.5-flash was withdrawn from OpenRouter ("no provider serves

@@ -1,13 +1,14 @@
 'use strict';
-// E1 - the salon time zone through engine/zone.js (IANA zone via Luxon), for both
-// configurations: Europe/London (GMT/BST, the UK profile) and Africa/Algiers (the default).
+// E1 - the salon time zone through engine/zone.js (IANA zone via Luxon), with three
+// zones: Europe/London (GMT/BST, a second daylight-saving zone kept to prove the engine is not tied
+// to one country), Europe/Paris (the France profile) and Africa/Algiers (the default).
 //   Z*  the zone helper: times the clocks skip or repeat, 23- and 25-hour days
 //   E*  the engine: parsing, Google Calendar offsets, opening hours, closures, refusals, fail closed
 //   T*  confirmation texts: 12-hour English, 24-hour French / Spanish / Arabic, GMT <-> BST
-//   B*  builds: both configurations build and check on their own; the UK build differs only by zone
+//   B*  builds: both configurations build and check on their own; the France build differs only by zone and country code
 //   A*  the default (Algerian) workflows: Europe's clock changes move nothing
-// The UK workflows themselves (bookings, changes, cancellations, Find, Check Availability,
-// WhatsApp and website texts across the clock changes) are tested in tests/timezone.uk.test.js.
+// The France workflows themselves (bookings, changes, cancellations, Find, Check Availability,
+// WhatsApp and website texts across the clock changes) are tested in tests/timezone.fr.test.js.
 delete process.env.LUMIERE_PROFILE; // this suite always runs on the default configuration
 const assert = require('assert');
 const fs = require('fs');
@@ -258,38 +259,40 @@ test('T5 a different system time zone (TZ) changes nothing', () => {
 // ================================================================= B: builds
 const PROFILE_ENV = (p) => { const e = Object.assign({}, process.env); delete e.LUMIERE_PROFILE; if (p) e.LUMIERE_PROFILE = p; return e; };
 const BUILDERS = ['tools/build-workflows.js', 'tools/build-messenger.js', 'tools/build-instagram.js', 'website-demo/build-web-demo.js'];
-test('B1 both configurations build and are up to date on their own (default and UK, --check)', () => {
-  for (const p of ['', 'uk']) {
+test('B1 both configurations build and are up to date on their own (default and France, --check)', () => {
+  for (const p of ['', 'fr']) {
     for (const b of BUILDERS) {
       const r = spawnSync(process.execPath, [path.join(H.ROOT, b), '--check'], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV(p) });
       assert.strictEqual(r.status, 0, (p || 'default') + ' ' + b + ':\n' + r.stdout + r.stderr);
-      if (p) assert.ok(/\[profile uk\]|up to date/.test(r.stdout), r.stdout);
+      if (p) assert.ok(/\[profile fr\]|up to date/.test(r.stdout), r.stdout);
     }
   }
 });
 
-const UK_DIR = path.join(H.ROOT, 'profiles', 'uk');
+const FR_DIR = path.join(H.ROOT, 'profiles', 'fr');
+const PAR = 'Europe/Paris';
 const builtFiles = () => Object.values(WB.OUTPUT_FILES).concat(['Lumiere Messenger AI Agent.json', 'Lumiere Instagram AI Agent.json'])
-  .concat(fs.readdirSync(path.join(UK_DIR, 'website-demo')).map((f) => path.join('website-demo', f)));
-test('B2 the UK configuration is isolated: its own files under profiles/uk/, identical to the default except the zone name', () => {
+  .concat(fs.readdirSync(path.join(FR_DIR, 'website-demo')).map((f) => path.join('website-demo', f)));
+test('B2 the France configuration is isolated: its own files under profiles/fr/, identical to the default except the zone name and the phone country code', () => {
   const files = builtFiles();
   assert.strictEqual(files.length, 15);
   for (const f of files) {
-    const uk = fs.readFileSync(path.join(UK_DIR, f), 'utf8'), dz = fs.readFileSync(path.join(H.ROOT, f), 'utf8');
-    assert.ok(uk.indexOf('Africa/Algiers') < 0, 'UK ' + f + ' mentions Algiers');
-    assert.ok(dz.indexOf('Europe/London') < 0, 'default ' + f + ' mentions London');
-    assert.strictEqual(uk.split('Europe/London').join('Africa/Algiers'), dz, f + ' differs from the default in more than the zone');
+    const fr = fs.readFileSync(path.join(FR_DIR, f), 'utf8'), dz = fs.readFileSync(path.join(H.ROOT, f), 'utf8');
+    assert.ok(fr.indexOf('Africa/Algiers') < 0, 'France ' + f + ' mentions Algiers');
+    assert.ok(dz.indexOf(PAR) < 0, 'default ' + f + ' mentions Paris');
+    // the country code also appears JSON-escaped inside the Code nodes' CFG literal
+    assert.strictEqual(fr.split(PAR).join('Africa/Algiers').replace(/(PHONE_COUNTRY_CODE\\*": \\*")33(\\*")/g, '$1213$2'), dz, f + ' differs from the default in more than the zone and the country code');
   }
-  // the UK build writes only inside profiles/uk/ and never the website pages
-  const r = spawnSync(process.execPath, ['-e', "const W=require('./tools/build-workflows.js'),D=require('./website-demo/build-web-demo.js');console.log(JSON.stringify([W.OUT_ROOT,D.OUT_DIR,D.SITE_DIR,D.PROFILED,W.CFG.TIMEZONE]))"], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV('uk') });
+  // the France build writes only inside profiles/fr/ and never the website pages
+  const r = spawnSync(process.execPath, ['-e', "const W=require('./tools/build-workflows.js'),D=require('./website-demo/build-web-demo.js');console.log(JSON.stringify([W.OUT_ROOT,D.OUT_DIR,D.SITE_DIR,D.PROFILED,W.CFG.TIMEZONE]))"], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV('fr') });
   const [out, demo, site, profiled, tz] = JSON.parse(r.stdout);
-  assert.strictEqual(path.resolve(out), path.resolve(UK_DIR)); assert.strictEqual(path.resolve(demo), path.resolve(UK_DIR, 'website-demo'));
-  assert.strictEqual(path.resolve(site), path.resolve(H.ROOT, 'website-demo')); assert.strictEqual(profiled, true); assert.strictEqual(tz, LON);
+  assert.strictEqual(path.resolve(out), path.resolve(FR_DIR)); assert.strictEqual(path.resolve(demo), path.resolve(FR_DIR, 'website-demo'));
+  assert.strictEqual(path.resolve(site), path.resolve(H.ROOT, 'website-demo')); assert.strictEqual(profiled, true); assert.strictEqual(tz, PAR);
   assert.strictEqual(path.resolve(WB.OUT_ROOT), path.resolve(H.ROOT), 'the default configuration builds into the project folder');
   // an unknown profile, or a profile setting that does not exist, is refused
   const bad = spawnSync(process.execPath, ['-e', "require('./lumiere.config.js')"], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV('nowhere') });
   assert.notStrictEqual(bad.status, 0); assert.ok(/unknown LUMIERE_PROFILE "nowhere"/.test(bad.stderr), bad.stderr);
-  const inj = spawnSync(process.execPath, ['-e', "require('./lumiere.config.js')"], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV('../uk') });
+  const inj = spawnSync(process.execPath, ['-e', "require('./lumiere.config.js')"], { cwd: H.ROOT, encoding: 'utf8', env: PROFILE_ENV('../fr') });
   assert.notStrictEqual(inj.status, 0); assert.ok(/invalid LUMIERE_PROFILE/.test(inj.stderr), inj.stderr);
 });
 
@@ -318,14 +321,14 @@ test('B3 the build refuses fixed-offset leftovers and engine / confirmation code
 });
 
 test('B4 Check Availability: Validate Input no longer converts the requested time itself (no silent Luxon shift); the engine does', () => {
-  for (const dir of [H.ROOT, UK_DIR]) {
+  for (const dir of [H.ROOT, FR_DIR]) {
     const w = JSON.parse(fs.readFileSync(path.join(dir, WB.FILES.check), 'utf8'));
     const v = w.nodes.find((n) => n.name === 'Validate Input').parameters.jsCode;
     assert.ok(!/startDT|requestedStartMs|toMillis/.test(v), v);
     const c = w.nodes.find((n) => n.name === 'Compute Availability').parameters.jsCode;
     assert.ok(/const rq = v\.hasRequestedTime \? E\.wallMs\(/.test(c) && /E\.clockRule\(rq\.error/.test(c) && /const dayEnd = E\.dayEndOf\(d\);/.test(c) && /const closeMs = E\.closeOfDay\(d\);/.test(c), dir);
   }
-  const demo = JSON.parse(fs.readFileSync(path.join(UK_DIR, 'website-demo', 'Lumiere Salon - Website Demo - Check Availability.json'), 'utf8'));
+  const demo = JSON.parse(fs.readFileSync(path.join(FR_DIR, 'website-demo', 'Lumiere Salon - Website Demo - Check Availability.json'), 'utf8'));
   const dc = demo.nodes.find((n) => n.name === 'Compute Availability').parameters.jsCode;
   assert.ok(/const w = E\.wallMs\(d\.y, d\.mo, d\.d, m \/ 60 \| 0, m % 60\);/.test(dc) && !/dayMs \+ m \* 60000/.test(dc), 'website free slots step by wall-clock time');
 });

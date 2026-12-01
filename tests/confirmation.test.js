@@ -14,8 +14,7 @@ const CAL = CFG.CALENDAR_ID;
 const DAY = '2026-10-06'; // Tuesday
 const A = '213555000001', B = '213555000002';
 function seedAppt(env, id, phone, date, time, summary, dur) {
-  const s = Date.parse(date + 'T' + time + ':00+01:00');
-  return env.cal.seed(CAL, { id, summary, description: 'Phone: ' + phone + '. Notes: seeded', start: { dateTime: date + 'T' + time + ':00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + (dur || 30) * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  return env.cal.seed(CAL, { id, summary, description: 'Phone: ' + phone + '. Notes: seeded', start: { dateTime: H.localIso(date, time), timeZone: H.CFG.TIMEZONE }, end: { dateTime: H.localIso(date, time, dur || 30), timeZone: H.CFG.TIMEZONE } });
 }
 const apptTime = (env, id) => { const e = env.cal.store(CAL).get(id).cur; return e.status === 'cancelled' ? 'cancelled' : e.start.dateTime.slice(0, 16); };
 const cn = (phone, time, extra) => Object.assign({ appointment_date: DAY, appointment_time: time, phone_number: phone, patient_name: '', booked_phone_number: '', chat_msg_id: 'msg-propose' }, extra);
@@ -48,7 +47,7 @@ test('K2 rescheduling without confirmation: the tool checks the slot and propose
   seedAppt(env, 'apptone1', A, DAY, '10:00', 'Sara - Manicure');
   const m = await propose(env, 'reschedule', rs(A, '10:00', '15:00'));
   assert.strictEqual(apptTime(env, 'apptone1'), DAY + 'T10:00', 'not moved by the proposal');
-  assert.strictEqual(m.ns, Date.parse(DAY + 'T15:00:00+01:00'), 'the exact proposed new time is recorded');
+  assert.strictEqual(m.ns, H.localMs(DAY, '15:00'), 'the exact proposed new time is recorded');
   const none = await one(env, () => callTool(env, 'reschedule', Object.assign(rs(A, '10:00', '15:00'), { confirm_id: 'cfnotarealconfirmation', confirm_message: 'yes', confirm_msg_id: 'm2', confirm_via: 'text' })));
   assert.strictEqual(status(none), 'CONFIRMATION_INVALID', none.result);
   assert.strictEqual(apptTime(env, 'apptone1'), DAY + 'T10:00');
@@ -326,6 +325,36 @@ test('M4 WhatsApp: a "yes" with extra words is not a yes; when the AI asks again
   // A different request in between still drops it (M3 unchanged): see M3.
 });
 
+test('D1 classifier, Maghrebi Arabic (Darija) added: clear yes / no in both scripts; ambiguous words, times and extra requests never confirm; the other languages are unchanged', () => {
+  const C = CONF;
+  const yes = ['ewa', 'Ewa', 'ewa khti', 'iwa annuli', 'iyeh', 'iyeh sahit', 'wakha', 'waxa', 'wah', 'wah wah', 'وخا', 'واه', 'واه صحيت', 'ايوا', 'ewa merci',
+    'yes', 'yes please', 'oui', "oui c'est bon", 'sí', 'si por favor', 'نعم', 'ok'];
+  const no = ['lala', 'Lala', 'lala khalih', 'mabghitch', 'لالا', 'خليه', 'خليها', 'no', 'non merci', 'no gracias', 'لا'];
+  const notYes = [
+    ['ايه', 'other'], // "yes" in Algerian / Moroccan, but "what?" in Egyptian Arabic
+    ['safi', 'other'], // "ok" or "enough!"
+    ['ewa 15h', 'other'], ['wakha ghedwa 3la 10', 'other'], ['ewa bghit nbedel lwa9t', 'other'], ["C'est d'accord pour 15h ?", 'other'], // a time or a new request
+    ['ma3reftch', 'other'], // "I don't know" written with digits
+    ['ewa wela la', 'unclear'], ['wakha mais pas demain', 'other'], ['sahit', 'unclear'], ['maybe', 'unclear'],
+  ];
+  for (const t of yes) assert.strictEqual(C.classify(t), 'yes', t);
+  for (const t of no) assert.strictEqual(C.classify(t), 'no', t);
+  for (const [t, want] of notYes) assert.strictEqual(C.classify(t), want, t);
+});
+
+test('D2 WhatsApp: a Darija-speaking customer cancels with "ewa" (Latin letters) or "واه" (Arabic letters); "lala" keeps the appointment', async () => {
+  for (const [answer, done] of [['ewa', true], ['واه', true], ['wakha khti', true], ['lala', false]]) {
+    const env = makeEnv({ seed: 640 });
+    seedAppt(env, 'apptone1', A, DAY, '10:00', 'Amina - Manicure');
+    aiProposesCancel(env, 'OK');
+    await chat(env, 'salam, bghit nannuli rdv ta3 lmardi 10h');
+    assert.ok(/Please reply Yes or No|Répondez Oui ou Non|بنعم أو لا/.test(sendsTo(env, A).slice(-1)[0]), sendsTo(env, A).slice(-1)[0]);
+    env.ai.behave = () => { throw new Error('the AI must not decide a confirmation'); };
+    await chat(env, answer);
+    assert.strictEqual(apptTime(env, 'apptone1'), done ? 'cancelled' : DAY + 'T10:00', answer);
+  }
+});
+
 test('V1 a voice confirmation never authorizes a change: the execution workflow refuses anything but typed text', async () => {
   for (const via of ['voice', '', undefined, 'button']) {
     const env = makeEnv({ seed: 640 });
@@ -358,8 +387,7 @@ test('V2 WhatsApp: a voice note saying "Sí" is not accepted; the customer is as
 test('K12 channel keys: an Instagram confirmation lives in that customer\'s own lock object; the same digits on Messenger, another account or WhatsApp can never use it', async () => {
   const env = makeEnv({ seed: 591 });
   const IGK = 'ig:17841400000000001:5512345678901234';
-  const s = Date.parse(DAY + 'T10:00:00+01:00');
-  env.cal.seed(CAL, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IGK + '. Notes: Instagram - Tel: +34600000009', start: { dateTime: DAY + 'T10:00:00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + 30 * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  env.cal.seed(CAL, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IGK + '. Notes: Instagram - Tel: +34600000009', start: { dateTime: H.localIso(DAY, '10:00'), timeZone: H.CFG.TIMEZONE }, end: { dateTime: H.localIso(DAY, '10:00', 30), timeZone: H.CFG.TIMEZONE } });
   const ik = (key) => cn('', '10:00', { customer_key: key });
   const m = await propose(env, 'cancel', ik(IGK));
   for (const other of ['fb:17841400000000001:5512345678901234', 'ig:17841499999999999:5512345678901234']) {

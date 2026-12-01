@@ -1,5 +1,27 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## France profile replaces the UK profile; Maghrebi Arabic (Darija) (2026-12-01)
+
+The owner now targets salons in France instead of the UK. The UK work stays recoverable in commit `9bb4fa5`.
+
+- **What the UK profile was:** one setting (`TIMEZONE: 'Europe/London'`) plus its generated copies and one test suite. Everything else from E1 (the zone helper, daylight-saving-aware engine) is shared and is kept: France changes its clocks too.
+- **France profile** (`profiles/fr/profile.js`, `LUMIERE_PROFILE=fr`): `Europe/Paris` (CET +01:00 / CEST +02:00; 02:00-02:59 skipped in March and repeated in October) and `PHONE_COUNTRY_CODE: '33'`. `profiles/uk/` was moved to `profiles/fr/` (git mv) and rebuilt.
+  - Already in place and unchanged: EUR prices, French confirmation texts with the 24-hour clock, the four existing reply languages.
+  - Not added (nobody needs them yet): a separate French salon sheet, French-first fallback texts, separate workflow IDs or calendars for France.
+- **Phone country code** (`PHONE_COUNTRY_CODE` in `lumiere.config.js`, default `'213'`; the engine read national numbers as +213 unconditionally). The website demo engine has no setting and keeps 213.
+- **Maghrebi Arabic (Darija), all profiles** (owner's decision: also the Algerian default; Modern Standard Arabic stays for customers who write it):
+  - Prompt (LANGUAGE CONSTRAINTS): reply in the dialect, in the customer's script; neutral across the Maghreb; the dialects differ ("bghit" / "nheb", "daba" / "dorka" / "tawa"); ask instead of guessing an unclear expression; never assume an Arabic speaker wants the dialect.
+  - The per-message language reminder now names the script of each message (Arabic or Latin letters), computed by n8n.
+  - Classifier: clear yes / no words in both scripts (ewa, iwa, iyeh, wakha, waxa, wah, واه, وخا / lala, mabghitch, khalih, لالا, خليه) and a few neutral ones (khti, sahit, annuli). Left out on purpose: ايه ("what?" in Egyptian), safi ("ok" or "enough!"), ah / ih. Words with digits never confirm. Before this, a Darija "ewa" never confirmed a cancellation.
+  - Website demo: its language line detects the dialect (marker words in Latin letters, marker words in Arabic letters) instead of calling it French or Modern Standard Arabic. Words shared with French / Spanish / English ("salam", "daba", "fin", "ana") are not markers.
+  - Sanitize AI Output: "I booked it for you" in the dialect ("حجزت ليك", "7jezt lik", "t-reservat lik") without a Book call is refused, like the existing Arabic / French / Spanish claims. Found live: the AI told a Moroccan customer she was booked when nothing was booked.
+  - The website demo's leftover audit forbids the word "darija" in generated files; generated text says "Maghrebi Arabic". The audit is unchanged.
+- **Tests (simulated, scripted AI):** new `tests/timezone.fr.test.js` (11: Paris bookings, offsets, both clock changes, the 25-hour day, CET <-> CEST moves with French and English texts, French cancellation by WhatsApp, "C'est d'accord pour 15h ?" never confirms, website free slots, +33 numbers); `timezone.test.js` B1/B2/B4 now build and compare the France profile (London stays in the generic zone tests as a second daylight-saving zone); D1/D2 (Darija classifier and WhatsApp cancel by "ewa" / "واه"); web L1/L2 (dialect detection in both scripts, French-dialect mixes, language switching); Z8 (dialect booking claim, script line). Fixtures that hard-coded Algerian "+01:00" now use `H.localIso` / `H.localMs` (they had passed on the UK profile only because London is also +01:00 in October). `npm test`: 33 suite runs, 327 tests default + 290 France, 0 failed.
+- **Tests (real model, simulated customer, fake calendar, France build):** 5 conversations: Algerian dialect in Latin letters (website, booked), Algerian dialect in Arabic letters (WhatsApp, cancelled with "واه"), Moroccan dialect in Latin letters (failed first: Arabic script and a false booking claim; passed after the two fixes, one run), French-dialect mix switching to French (website, booked). Not tested with a real model: Tunisian, Spanish or English with the France build, voice notes in the dialect.
+- **Luxon on the live n8n (read-only check, nothing changed):** n8n 2.34.4 ships Luxon 3.7.2; the JavaScript task runner builds every Code node's context from the workflow data proxy, which includes `DateTime`; Luxon in the container converts Europe/Paris correctly across the clock change. No Code node was executed on the instance.
+- **Rebuilt:** all workflows of both configurations (default and `profiles/fr/`), both salon sheets.
+- **Not done:** nothing imported, activated or deployed. Workflow IDs, calendars and lock objects are still shared between the default and France profiles: importing the France files REPLACES the default ones in n8n.
+
 ## Live-model conversation tests and fixes (2026-12-01)
 
 Yasmine had only been tested with a scripted AI. This time the real workflow JSON of all four channels ran in the emulator with the AI Agent replaced by real OpenRouter calls, against the fake calendar, with a cheap model playing the customer (typos, SMS spelling, Darija in Latin letters, Arabic digits, voice transcripts). 32 scenarios, then the failing ones again after the fixes. Cost: $0.94 of a $1-capped test key. Nothing live was touched. The bench is throwaway tooling in the session scratchpad, not in the repo.

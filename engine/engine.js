@@ -84,15 +84,16 @@ function createEngine(CFG, CONF, Z) {
   // ---------------------------------------------------------------- misc
   const digits = (v) => String(v == null ? '' : v).replace(/\D/g, '');
   // Canonical international form. A national number written with a leading 0
-  // (10 digits) is read with the default country code 213 inherited from the
-  // original deployment (WhatsApp and Messenger ids are already international).
-  // Numbers that differ only in one digit are different people, so identity
-  // always compares the WHOLE number.
+  // (10 digits) is read with the salon's country code (CFG.PHONE_COUNTRY_CODE: 213 Algeria,
+  // 33 France; the website demo has none and keeps 213). WhatsApp and Messenger ids are
+  // already international. Numbers that differ only in one digit are different people, so
+  // identity always compares the WHOLE number.
+  const CC = String(CFG.PHONE_COUNTRY_CODE || '213');
   function normPhone(v) {
     let d = digits(v);
     if (d.indexOf('00') === 0) d = d.slice(2);
-    if (d.length === 10 && d[0] === '0') d = '213' + d.slice(1);
-    else if (d.length === 9 && /^[567]/.test(d)) d = '213' + d;
+    if (d.length === 10 && d[0] === '0') d = CC + d.slice(1);
+    else if (d.length === 9 && /^[567]/.test(d)) d = CC + d;
     return d;
   }
   const tail9 = (d) => (d.length >= 9 ? d.slice(-9) : d);

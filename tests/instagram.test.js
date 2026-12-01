@@ -679,8 +679,7 @@ test('I13 WhatsApp, Messenger and Instagram customers booking the same slot at t
 
 test('I14 confirmation gate on Instagram: server question, typed yes cancels without the AI; another customer\'s yes never confirms', async () => {
   const e = env({ seed: 324 });
-  const s = Date.parse('2026-10-06T10:00:00+01:00');
-  e.cal.seed(CFG.CALENDAR_ID, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IK(A) + '. Notes: Instagram - Tel: +34600000009 | Lina', start: { dateTime: '2026-10-06T10:00:00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + 30 * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  e.cal.seed(CFG.CALENDAR_ID, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IK(A) + '. Notes: Instagram - Tel: +34600000009 | Lina', start: { dateTime: H.localIso('2026-10-06', '10:00'), timeZone: CFG.TIMEZONE }, end: { dateTime: H.localIso('2026-10-06', '10:00', 30), timeZone: CFG.TIMEZONE } });
   const state = () => { const x = e.cal.store(CFG.CALENDAR_ID).get('igappt01').cur; return x.status === 'cancelled' ? 'cancelled' : 'kept'; };
   e.ai.behave = (c, run) => ({ output: 'Your appointment has been cancelled.', tools: async (env2) => {
     const r = await callTool(env2, 'cancel', Object.assign(findIn(toolIdent(run, 'Cancel_Appointment')), { appointment_date: '2026-10-06', appointment_time: '10:00', chat_msg_id: run.accessor()('Dedup & Filter Prep').first().json.messageId }));
@@ -984,8 +983,7 @@ test('IV11 MOCKED the engine itself refuses a confirmation reported as voice (de
 });
 
 function seedIgAppt(e) {
-  const s = Date.parse('2026-10-06T10:00:00+01:00');
-  e.cal.seed(CFG.CALENDAR_ID, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IK(A) + '. Notes: Instagram - Tel: +34600000009 | Lina', start: { dateTime: '2026-10-06T10:00:00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + 30 * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  e.cal.seed(CFG.CALENDAR_ID, { id: 'igappt01', summary: 'Lina - Manicure', description: 'Customer: ' + IK(A) + '. Notes: Instagram - Tel: +34600000009 | Lina', start: { dateTime: H.localIso('2026-10-06', '10:00'), timeZone: CFG.TIMEZONE }, end: { dateTime: H.localIso('2026-10-06', '10:00', 30), timeZone: CFG.TIMEZONE } });
 }
 const apptState = (e) => (e.cal.store(CFG.CALENDAR_ID).get('igappt01').cur.status === 'cancelled' ? 'cancelled' : 'kept');
 const aiCancels = (c, run) => ({ output: 'OK', tools: async (env2) => {

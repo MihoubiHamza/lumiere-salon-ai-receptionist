@@ -15,6 +15,8 @@ module.exports = {
   // The salon's IANA time zone (lumiere.config.js or the build profile). The engine
   // converts every time through it (engine/zone.js), daylight saving time included.
   TIMEZONE: ENV.TIMEZONE,
+  // Country calling code for national numbers written without one ("0555 12 34 56", "06 12 34 56 78").
+  PHONE_COUNTRY_CODE: ENV.PHONE_COUNTRY_CODE,
 
   // DEMO opening hours (fictional - change them for a real salon). An
   // appointment must START at or after WORK_START and END by WORK_END.

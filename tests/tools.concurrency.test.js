@@ -40,8 +40,7 @@ function assertBookingsConsistent(env, results) {
   for (const k of Object.keys(perSummary)) assert.strictEqual(perSummary[k], 1, 'duplicate appointment for ' + k);
 }
 function seedAppt(env, id, phone, date, time, summary, dur) {
-  const s = Date.parse(date + 'T' + time + ':00+01:00');
-  return env.cal.seed(CAL, { id, summary, description: 'Phone: ' + phone + '. Notes: seeded', start: { dateTime: date + 'T' + time + ':00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: new Date(s + (dur || 30) * 60000 + 3600000).toISOString().slice(0, 19) + '+01:00', timeZone: 'Africa/Algiers' } });
+  return env.cal.seed(CAL, { id, summary, description: 'Phone: ' + phone + '. Notes: seeded', start: { dateTime: H.localIso(date, time), timeZone: H.CFG.TIMEZONE }, end: { dateTime: H.localIso(date, time, dur || 30), timeZone: H.CFG.TIMEZONE } });
 }
 const apptTime = (env, id) => { const e = env.cal.store(CAL).get(id).cur; return e.status === 'cancelled' ? 'cancelled' : e.start.dateTime.slice(0, 16); };
 

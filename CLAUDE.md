@@ -1,6 +1,6 @@
 # CLAUDE.md — Lumière Salon AI Receptionist
 
-Yasmine is an n8n + Google Calendar AI receptionist for a fictional salon. She works on WhatsApp, Messenger, Instagram and the website chat, in EN/FR/ES/AR. `README.md` gives the overview, `SETUP.md` covers setup and import, `CHANGELOG.md` records what changed and why.
+Yasmine is an n8n + Google Calendar AI receptionist for a fictional salon. She works on WhatsApp, Messenger, Instagram and the website chat, in French, English, Spanish, Modern Standard Arabic and Maghrebi Arabic (Darija). `README.md` gives the overview, `SETUP.md` covers setup and import, `CHANGELOG.md` records what changed and why.
 
 ## Source of truth and generated files
 
@@ -26,8 +26,8 @@ node tools/build-workflows.js; node tools/build-messenger.js; node tools/build-i
 ```
 
 - The four workflow builders accept `--check` (`build-salon-sheet.js` does not), which verifies the committed JSON is up to date without writing anything.
-- `cd tests; npm test; cd ..` runs all suites: 18 on the default configuration (321 tests), then the 15 workflow suites again on the UK profile (285 tests) - 33 suite runs. The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
-- **Build profiles:** the default configuration (`lumiere.config.js`, Africa/Algiers) builds into the project folder. `profiles/uk/profile.js` (Europe/London) builds into `profiles/uk/` with `$env:LUMIERE_PROFILE = 'uk'` before the same build commands (then `Remove-Item Env:LUMIERE_PROFILE`). The UK files must differ from the default only by the zone name; never hand-edit them. Rebuild both after any change.
+- `cd tests; npm test; cd ..` runs all suites: 18 on the default configuration (327 tests), then the 15 workflow suites again on the France profile (290 tests) - 33 suite runs. The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
+- **Build profiles:** the default configuration (`lumiere.config.js`, Africa/Algiers) builds into the project folder. `profiles/fr/profile.js` (Europe/Paris, phone country code 33) builds into `profiles/fr/` with `$env:LUMIERE_PROFILE = 'fr'` before the same build commands (then `Remove-Item Env:LUMIERE_PROFILE`). The France files must differ from the default only by the zone name and the country code; never hand-edit them. Rebuild both after any change. Test fixtures use `H.localIso` / `H.localMs`, never a hard-coded offset.
 - `node website-demo/tests/web-demo.test.js` runs the website demo checks.
 - `node tools/preflight.js` is the offline pre-import check. It must say "Offline checks passed".
 - `node tests/integration/instagram-voice-real.js` is not part of `npm test`.
@@ -50,7 +50,8 @@ When the test count changes, update it in `README.md` and `SETUP.md` (checklist 
   - Only a server-issued Yes/No, answered by typed text, confirms a booking, cancel or change.
   - A voice message never confirms: `viaVoice = $('Merge Voice Text').isExecuted`, and the engine refuses `confirm_via != 'text'` (`not_typed`).
   - The classifier must keep reading messages with extra words or a time ("C'est d'accord pour 15h ?") as `other`, never a yes.
-  - Check classifier changes against a broad phrase set in all four languages.
+  - Check classifier changes against a broad phrase set in every language, Darija included (test D1). Never add ambiguous words such as ايه ("what?" in Egyptian) or safi.
+  - The website demo audit forbids the word "darija" in generated files (leftover detector from the original clinic bot): embedded text says "Maghrebi Arabic".
 - **Instagram voice.**
   - Download only from Meta CDN hosts (`fbsbx.com|fbcdn.net|cdninstagram.com`), with no token.
   - Check the real format from the magic bytes, 1 KB–10 MB.

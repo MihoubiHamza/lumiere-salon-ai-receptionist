@@ -41,6 +41,7 @@ function checkVoice() {
   if (langs.indexOf(CFG.VOICE_LANGUAGE) < 0) throw new Error('build: VOICE_LANGUAGE ' + CFG.VOICE_LANGUAGE + ' is not supported with ' + CFG.VOICE_MODEL + ' (allowed: ' + langs.join(', ') + ')');
 }
 checkTimezone(CFG.TIMEZONE);
+if (!/^[1-9]\d{0,2}$/.test(String(CFG.PHONE_COUNTRY_CODE))) throw new Error('build: PHONE_COUNTRY_CODE must be a country calling code such as 213 or 33 (digits only)');
 checkVoice();
 const VOICE_NOTE_TEXT = ' (voice note, auto-transcribed as ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + ' - voice notes are ONLY supported in ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + '. It may contain misheard words: interpret charitably from context. If the transcript is garbled, or the customer writes in another language, do not guess: reply in their language that voice notes can only be understood in ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + ' for now and ask them to type their message)';
 
@@ -625,7 +626,7 @@ const OOO_NOTE = `{{ $('Chat Lock Acquired').first().json.outOfOrder ? "\\n[Syst
 // Reply language, right next to the customer's words: with a long multilingual prompt, models
 // drifted to the language of the prompt's examples (live tests 2026-12-01: English and Darija
 // customers were answered in Spanish or French).
-const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above (English, French, Spanish or Arabic; Algerian or another Arabic dialect, also when written in Latin letters such as "salam, kayen rdv?", counts as Arabic). If it has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. The examples in your instructions are in several languages: they never change the reply language.]';
+const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above: English, French, Spanish, Modern Standard Arabic, or Maghrebi Arabic (the Algerian, Moroccan or Tunisian dialect, in Arabic letters or in Latin letters such as "salam, kayen rdv ghedwa?", often mixed with French) - the dialect gets the dialect, in the same script (this message is written in {{ /[\\u0600-\\u06FF]/.test(String($json.userText || \'\')) ? \'Arabic letters\' : \'Latin letters\' }}). If it has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. If the customer switches language, switch with them. The examples in your instructions are in several languages: they never change the reply language.]';
 
 const TOOL_FIELD = (id) => ({ id, displayName: id, required: false, defaultMatch: false, display: true, canBeUsedToMatch: true, type: 'string', removed: false });
 // booked_phone_number stays in the sub-workflow contract but is FIXED EMPTY on every AI tool:
@@ -787,6 +788,13 @@ function buildMain(wf) {
   // length: every Arabic booking confirmation that gave the length was replaced by the technical
   // fallback, and the customer booked again (live tests 2026-12-01).
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '    /دقيقة/,\n', '    /(?<![0-9٠-٩]\\s{0,2})دقيقة/,\n', 'sanitize arabic minute');
+  // Booking claims in Maghrebi Arabic (live test 2026-12-01: "هاني حجزت ليك الموعد" with no Book call).
+  // Only "I booked it FOR YOU" forms: a bare "حجزت" can also mean "you booked".
+  const BOOK_CLAIM = "{ tool: 'Book_Appointment', patterns: [/تم حجز/, /حجزنا/,";
+  if (sn.parameters.jsCode.indexOf('/حجزت\\s?(ليك|لك|لكي)|حجزتلك/') < 0) {
+    if (sn.parameters.jsCode.split(BOOK_CLAIM).length !== 3) throw new Error('build: Sanitize booking-claim lists not found (expected 2)');
+    sn.parameters.jsCode = sn.parameters.jsCode.split(BOOK_CLAIM).join(BOOK_CLAIM + " /حجزت\\s?(ليك|لك|لكي)|حجزتلك/, /\\b(t-?reservat|reservit|r[eé]z[eé]rvit|7jezt?)\\s?(lik|lek|lak)\\b/i,");
+  }
 
   const base = [-9104, 4400];
   upsert(wf, { parameters: { jsCode: ACQUIRE_CODE }, name: 'Chat Lock: Acquire', type: 'n8n-nodes-base.code', typeVersion: 2, position: base });
@@ -866,7 +874,10 @@ function buildMain(wf) {
 
   const agent = must(wf, 'AI Agent');
   if (agent.parameters.text.indexOf('Chat Lock Acquired') < 0) agent.parameters.text += OOO_NOTE;
-  if (agent.parameters.text.indexOf('[Language: write your whole reply') < 0) agent.parameters.text += LANG_NOTE;
+  // The reminder is always the last part of the text: an older one is cut off and replaced.
+  const li = agent.parameters.text.indexOf('\n[Language: write your whole reply');
+  if (li >= 0) agent.parameters.text = agent.parameters.text.slice(0, li);
+  agent.parameters.text += LANG_NOTE;
   agent.parameters.options.systemMessage = patchPrompt(agent.parameters.options.systemMessage);
   const model = must(wf, 'OpenRouter Chat Model');
   model.parameters.options = Object.assign({}, model.parameters.options, { timeout: 60000, maxRetries: 2 });
@@ -1057,7 +1068,22 @@ const SALON_SITUATIONS_BLOCK = '## EVERYDAY SALON SITUATIONS (how real customers
   '- "Thanks", "ok", "see you", "👍" after something was agreed: reply in one short warm line (no new questions, no repeating the whole booking).\n' +
   '- A customer who goes quiet in the middle of a booking and comes back later: check again before confirming any time (times can be taken meanwhile).\n\n';
 
+// Maghrebi Darija (added 2026-12-01, all profiles): customers who write Darija get Darija; Modern
+// Standard Arabic stays for customers who write it.
+const PROMPT_LANGUAGE_EDITS = [
+  ['- You speak English, French, Spanish and Arabic. Always reply in the language the customer used in their latest message',
+    '- You speak English, French, Spanish, Modern Standard Arabic and Maghrebi Arabic (the Algerian, Moroccan and Tunisian dialects). Always reply in the language the customer used in their latest message'],
+  ['- Arabic: reply in clear, simple Modern Standard Arabic, even when the customer writes in a regional dialect. Never imitate a dialect.',
+    '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.\n' +
+    '- Maghrebi Arabic: a customer who writes the Algerian, Moroccan or Tunisian dialect, in Arabic letters or in Latin letters (Arabizi, with 3 / 7 / 9 for ع / ح / ق), often mixed with French, gets a reply in that dialect, simple and polite, in the SAME script. Never mistake it for Modern Standard Arabic or for French.\n' +
+    '  - Keep it neutral and easy to read across the Maghreb (for example "kayen / كاين", "ghedwa / غدوة", "wakha / وخا", "3la / على"). Reuse the French salon words they use (rdv, coupe, brushing, manucure). Be warm and respectful, never exaggerated slang, and never "khti" / "khouya" unless the customer uses that tone first.\n' +
+    '  - The dialects differ: "I want" is "bghit" in Morocco and western Algeria but "nheb / nhab" in Algeria and Tunisia; "now" is "daba" (Morocco), "dorka / درك" (Algeria), "tawa / توا" (Tunisia). Do not assume one country\'s dialect, and do not switch dialect within a conversation.\n' +
+    '  - If a word or expression is unclear, never guess its meaning: ask briefly and politely what they mean (in their dialect).\n' +
+    '  - Dates, times, prices and service names must stay unambiguous: write times as 24-hour digits ("15:00") and add the service name the customer will recognise ("manucure / المانيكير").\n' +
+    '  - Never assume an Arabic-speaking customer wants the dialect: someone writing Modern Standard Arabic, French or English gets that language.'],
+];
 function patchPrompt(p) {
+  for (const [from, to] of PROMPT_LANGUAGE_EDITS) p = replaceOnce(p, from, to, 'prompt language rule');
   for (const [from, to] of PROMPT_CONFIRM_EDITS) p = replaceOnce(p, from, to, 'prompt confirmation rule');
   for (const [from, to] of PROMPT_OWNERSHIP_EDITS) p = replaceOnce(p, from, to, 'prompt ownership rule');
   for (const [from, to] of PROMPT_SERVICE_EDITS) p = replaceOnce(p, from, to, 'prompt service rule');

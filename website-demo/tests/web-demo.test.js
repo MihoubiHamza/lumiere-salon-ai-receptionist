@@ -722,10 +722,10 @@ test('K1 daily cleanup deletes only DEMO events created more than 24 h ago', asy
   const env = makeEnv();
   const iso = (ms) => new Date(ms).toISOString();
   const mk = (id, summary, createdAgoH, startIso) => env.cal.seed(CAL, { id, summary, created: iso(env.sim.now - createdAgoH * 3600000), start: { dateTime: startIso }, end: { dateTime: startIso.replace(':00+01:00', ':30+01:00') } });
-  mk('old1demo', 'DEMO - Old Visitor', 25, '2026-10-06T09:00:00+01:00');
-  mk('old2demo', 'DEMO - Old Past', 30, '2026-10-04T09:00:00+01:00');
-  mk('newdemo1', 'DEMO - New Visitor', 2, '2026-10-06T10:00:00+01:00');
-  mk('manual01', 'Staff note', 48, '2026-10-06T11:00:00+01:00');
+  mk('old1demo', 'DEMO - Old Visitor', 25, localIso('2026-10-06', '09:00'));
+  mk('old2demo', 'DEMO - Old Past', 30, localIso('2026-10-04', '09:00'));
+  mk('newdemo1', 'DEMO - New Visitor', 2, localIso('2026-10-06', '10:00'));
+  mk('manual01', 'Staff note', 48, localIso('2026-10-06', '11:00'));
   env.cal.seed(CAL, { id: 'lumdemolockchatabc', summary: '[SYSTEM LOCK - customer chat queue] do not edit or delete', created: iso(env.sim.now - 72 * 3600000), start: { dateTime: '2000-01-01T00:00:00Z' }, end: { dateTime: '2000-01-01T00:01:00Z' } });
   const r = new Runner(WFS.main, { sim: env.sim, persisted: env.persisted, envVars: {}, opts: env.opts, hooks: mainHooks(env) });
   const p = r.run('Daily Cleanup (03:00)', [{ json: {} }]);
@@ -746,7 +746,9 @@ test('K1 daily cleanup deletes only DEMO events created more than 24 h ago', asy
 // with a date but no time, n8n rejected the call (requested_time was REQUIRED in the tool
 // schema) and the visitor got the fallback. requested_time is now optional on the website demo.
 const TUE = '2026-10-06'; // the Tuesday after START
-const seedBusy = (env, id, from, to) => env.cal.seed(CAL, { id, summary: 'DEMO - Seeded ' + id, description: 'Phone: 900000000000001. Notes: Website demo', start: { dateTime: TUE + 'T' + from + ':00+01:00', timeZone: 'Africa/Algiers' }, end: { dateTime: TUE + 'T' + to + ':00+01:00', timeZone: 'Africa/Algiers' } });
+// Salon wall-clock time in this configuration's zone (Algiers, or Paris with LUMIERE_PROFILE=fr).
+const { localIso } = require(path.join(LIB, 'harness.js'));
+const seedBusy = (env, id, from, to) => env.cal.seed(CAL, { id, summary: 'DEMO - Seeded ' + id, description: 'Phone: 900000000000001. Notes: Website demo', start: { dateTime: localIso(TUE, from), timeZone: DEMO.tool.TIMEZONE }, end: { dateTime: localIso(TUE, to), timeZone: DEMO.tool.TIMEZONE } });
 async function checkVia(env, args, message) {
   env.ai.behave = () => ({ tools: [['check', args]], output: (steps) => 'Here is what I found.' + (steps.length ? '' : '') });
   const before = env.toolCalls.length;
@@ -1049,6 +1051,55 @@ test('RL7 counters hold only hashed keys and counts: no session id, IP or messag
   const dump = JSON.stringify(rl);
   for (const bad of ['zorglub', 'Zorglub', '203.0.113.250', s]) assert.ok(dump.indexOf(bad) < 0, 'counter objects contain ' + bad);
   for (const e of rl) assert.ok(/^[0-9a-v]+$/.test(e.id) && e.transparency === 'transparent' && e.start.dateTime.indexOf('2000-01-01') === 0, e.id);
+});
+
+// ================================================================= Maghrebi Arabic (Darija), 2026-12-01
+// The language line the AI gets for each message (detection only - simulated, no real model).
+const LL = {
+  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Latin letters',
+  maghrebi_ar: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Arabic letters',
+  arabic: 'Arabic letters - reply in clear Modern Standard Arabic',
+  french: 'French - reply in French.', spanish: 'Spanish - reply in natural, standard Spanish.', english: 'English - reply in English.',
+};
+test('L1 language line: Algerian, Moroccan and Tunisian dialect in both scripts, French-dialect mixes, Modern Standard Arabic, French, Spanish, English', async () => {
+  const env = makeEnv({ ai: { behave: () => ({ thinkMs: 10, output: 'OK' }) } });
+  const cases = [
+    ['salam, kayen rdv ghedwa l brushing? 3la 15h', 'maghrebi'], // Algerian, Latin letters
+    ['slm khti wach kayen blasa lyoum l manucure', 'maghrebi'],
+    ['salam, bghit nakhod rdv l manucure, wach kayn chi blassa?', 'maghrebi'], // Moroccan
+    ['aslema, nheb rdv tawa ken famma blasa', 'maghrebi'], // Tunisian
+    ['wesh, je voudrais un rdv ghedwa, kayen?', 'maghrebi'], // French mixed with dialect
+    ['السلام عليكم، كاين موعد غدوة العشية؟', 'maghrebi_ar'], // Algerian, Arabic letters
+    ['بغيت ندير موعد للمانيكير، واش كاين شي بلاصة دابا؟', 'maghrebi_ar'], // Moroccan, Arabic letters
+    ['مرحبا، أريد حجز موعد لقص الشعر يوم الثلاثاء من فضلك', 'arabic'], // Modern Standard Arabic stays Modern Standard Arabic
+    ['bonjour je voudrais un rdv samedi pour une coupe, wakha?', 'french'], // one dialect word in a French message
+    ['bjr vous avez une dispo mercredi pour un brushing ?', 'french'],
+    ['hola, teneis hueco el viernes para manicura?', 'spanish'],
+    ['Ana quiere una cita el viernes por la tarde', 'spanish'], // "Ana" is a name, not a dialect marker
+    ['hey can i book a cut tmrw morning', 'english'],
+  ];
+  for (const [text, want] of cases) {
+    const n = env.aiCalls.length;
+    await send(env, msg(sid(), text, 'fr'));
+    assert.strictEqual(env.aiCalls.length, n + 1, text);
+    const line = /Visitor language \(detected from this message\): ([^\n]*)/.exec(env.aiCalls[n].prompt)[1];
+    assert.ok(line.indexOf(LL[want]) === 0, text + ' -> ' + line);
+  }
+});
+test('L2 the visitor switches language mid-conversation: every message gets its own language line; the prompt keeps the dialect rules', async () => {
+  const env = makeEnv({ ai: { behave: () => ({ thinkMs: 10, output: 'OK' }) } });
+  const s = sid();
+  const seq = [['Bonjour, vous avez de la place samedi ?', 'french'], ['ewa, kayen ghedwa 3la 10h?', 'maghrebi'], ['واش كاين غدوة العشية؟', 'maghrebi_ar'], ['sorry, can we do it in English?', 'english'], ['vale, el sábado entonces', 'spanish']];
+  for (const [text, want] of seq) {
+    const n = env.aiCalls.length;
+    await send(env, msg(s, text, 'fr'));
+    const c = env.aiCalls[n];
+    assert.ok(/Visitor language \(detected from this message\): ([^\n]*)/.exec(c.prompt)[1].indexOf(LL[want]) === 0, text);
+    assert.ok(/\[Language: write your whole reply in the language of the customer message above/.test(c.prompt), 'per-message reminder');
+  }
+  const sys = env.aiCalls[0].system;
+  for (const rule of ['- Maghrebi Arabic: a customer who writes the Algerian, Moroccan or Tunisian dialect', 'never guess its meaning: ask briefly and politely', 'Never assume an Arabic-speaking customer wants the dialect', '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.']) assert.ok(sys.indexOf(rule) >= 0, rule);
+  assert.ok(sys.indexOf('even when the customer writes in a regional dialect') < 0, 'the old "always Modern Standard Arabic" rule is gone');
 });
 
 runTests('web-demo').then((r) => process.exit(r.fail ? 1 : 0));

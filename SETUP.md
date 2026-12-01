@@ -59,7 +59,7 @@ websiteDemo: {
 }
 ```
 
-`TIMEZONE` must be an IANA zone name (for example `Africa/Algiers` or `Europe/London`); daylight saving time is handled by the engine. The old `TZ_OFFSET_MIN` setting is gone and the build refuses it. Set both Google Calendars to the same time zone in their settings, so staff see the same times as the bot. Leave the credential names and workflow IDs as they are unless you have a reason to change them.
+`TIMEZONE` must be an IANA zone name (for example `Africa/Algiers` or `Europe/Paris`); daylight saving time is handled by the engine. The old `TZ_OFFSET_MIN` setting is gone and the build refuses it. Set both Google Calendars to the same time zone in their settings, so staff see the same times as the bot. Leave the credential names and workflow IDs as they are unless you have a reason to change them.
 
 Then rebuild and check:
 
@@ -162,7 +162,7 @@ Run `node tools/preflight.js` first: it ticks the offline items and exits with a
 - [ ] `websiteDemo.CALENDAR_ID` = the new `Lumière Demo` calendar, different from the salon calendar
 - [ ] `websiteDemo.PUBLIC_WEBHOOK_URL` = `https://<n8n>/webhook/lumiere-website-demo`; `ALLOWED_ORIGINS` = the website's origin
 - [ ] Builds re-run after editing; `node tools/preflight.js` says "Offline checks passed"
-- [ ] `cd tests; npm test` → ALL SUITES PASSED (33 suite runs: 321 tests on the default configuration, 285 on the UK profile)
+- [ ] `cd tests; npm test` → ALL SUITES PASSED (33 suite runs: 327 tests on the default configuration, 290 on the France profile)
 
 **Google (manual)**
 - [ ] Both calendars exist, and the n8n Google accounts can **make changes to events** on them

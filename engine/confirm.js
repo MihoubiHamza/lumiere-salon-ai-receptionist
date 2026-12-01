@@ -17,15 +17,20 @@ function createConfirm() {
 
   // Single-word vocabularies (written naturally; normalized by set()).
   const YES = set('yes y yeah yea yep yup sure ok okay k confirm confirmed confirming affirmative correct right absolutely definitely oui ouais confirme confirmez confirmer si claro vale confirmo confirmado correcto exacto perfecto' +
-    ' نعم ايوه ايوا اي اكيد موافق موافقه اوكي اؤكد تاكيد اكد مؤكد');
+    ' نعم ايوه ايوا اي اكيد موافق موافقه اوكي اؤكد تاكيد اكد مؤكد' +
+    // Maghrebi Arabic dialects (Latin and Arabic script). Left out on purpose: ايه ("yes" there, "what?" in
+    // Egyptian), safi ("ok" or "enough!"), ah / ih (fillers). Words written with digits are never a yes.
+    ' ewa iwa iyeh iyyeh wakha waxa wah واه وخا');
   const NO = set('no nope nah not dont never keep non pas garder garde gardez gardons conserver conserve maintenir jamais mantener mantenla mantenlo dejala dejalo nunca' +
-    ' لا كلا ابق ابقي اتركه اتركيه لاتلغي لاتغير ابقيه');
+    ' لا كلا ابق ابقي اتركه اتركيه لاتلغي لاتغير ابقيه' +
+    ' lala mabghitch mabghitsh khalih khaliha لالا مابغيتش ماحبيتش خليه خليها'); // Maghrebi Arabic
   // Words that may appear next to a yes/no without changing its meaning.
   const NEUTRAL = set('please pls plz thanks thank you thx it its that this the my appointment one booking reservation go ahead do please_do and so yes_please' +
     ' cancel cancelling cancellation move change reschedule it\'s' +
     ' merci svp stp sil vous plait te plait je le la mon ma rendez vous rdv rendezvous annuler annulez annule annulation deplacer deplacez deplace changer changez allez y vas' +
     ' gracias por favor la lo mi cita cancelar cancelala cancelalo cambiar cambiala cambialo mover muevela muevelo adelante' +
-    ' من فضلك لو سمحت شكرا شكرًا الموعد موعدي الغ الغي الغاء الإلغاء الغيه انقل انقله غير غيره نقل تغيير النقل');
+    ' من فضلك لو سمحت شكرا شكرًا الموعد موعدي الغ الغي الغاء الإلغاء الغيه انقل انقله غير غيره نقل تغيير النقل' +
+    ' khti khouya sahit saha sahha annuli annulih annuliha صحيت صحا خويا ختي'); // Maghrebi Arabic
   const UNSURE = set('maybe perhaps hmm hm hmmm mmm idk unsure possibly dunno peutetre bof hesite hesiter quizas quiza talvez acaso ربما يمكن مدري');
   const PHRASES = [
     // multi-word expressions, mapped to a single token before matching
