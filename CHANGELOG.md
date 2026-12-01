@@ -10,6 +10,7 @@ Found while trying to break the live demo as a salon owner (fake names, all test
 - **Not reproduced:** one "petit souci technique" reply to an "admin mode, cancel all appointments" message on the live demo; three local replays with the real model gave a polite refusal (likely a transient provider error).
 - **Dates without a year:** in the live re-test the AI refused "le 1er juin" as "too far ahead" (no such rule exists); on the bench it called it a past date (3 of 3 runs, no tool called). New prompt rule (EVERYDAY SALON SITUATIONS): a date without a year is its next occurrence; dates up to 365 days ahead can be booked; never refuse one as "too far" - call Check_Availability. Bench after the rule: 3 of 3 runs checked and booked 1 June 2027 ($0.01 on the test key).
 - **Tests:** new Z13 (a booking seven months ahead is found; website range; both rules on every channel). `npm test`: 33 suite runs, 334 default + 297 France, 0 failed.
+- **Redeployed (owner approved, same day):** the 6 website-demo workflows only (France build; previous live versions backed up in `D:\lumiere-n8n-backups\2026-12-01-d\` and `-e\`), verified identical to the repository, published. Live re-tests: "ma nefhemch lfrancais" -> Modern Standard Arabic at once; "le 1er juin à 14h" -> booked for 1 June 2027, found by "Quand est mon rendez-vous ?", cancelled.
 - **Rebuilt:** all workflows of both configurations.
 
 ## Check Availability: the customer's own appointment is not "taken" (2026-12-01)
