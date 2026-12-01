@@ -1,5 +1,15 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Deployed: website demo, France build (2026-12-01)
+
+The live website demo still used `google/gemini-2.5-flash` (withdrawn), so it could not answer. With the owner's approval, only the 6 website-demo workflows were replaced; nothing else on the instance changed.
+
+- **Backup first:** all 14 Lumière workflows exported read-only to `D:\lumiere-n8n-backups\2026-12-01\` (outside the repo). Every live workflow was byte-identical to a commit (`112b92c` / `a08ddc9`): nothing had been edited in n8n.
+- **Imported:** `profiles/fr/website-demo/*` (6 files) with `n8n import:workflow --separate`; exported back and compared: identical to commit `0aa7400`. Published with `n8n publish:workflow`; no restart was needed (the running n8n served the new version at once).
+- **Live smoke test** (local webhook, fake name, demo calendar): French reply with the real date; booking; lookup; cancellation with the server's French Yes/No question. The public ngrok URL answers. Luxon works in the real n8n (booking, lookup and cancellation need the zone helper).
+- **Bug seen live, not fixed:** after a successful booking, a further "oui, je confirme" made the AI book again; the engine answered CONFLICT against the customer's own appointment, and the AI told the visitor the slot "was just taken" (it was booked). Cause: n8n's memory keeps the chat text, not the tool calls.
+- **Not deployed:** the 5 shared tools, WhatsApp, Messenger, Instagram, error workflow (environment variables, ngrok paths and Meta setup missing - see the deployment plan in the backup folder).
+
 ## Maghrebi Arabic: understood, never written (2026-12-01)
 
 Owner's policy: Yasmine understands the Algerian, Moroccan and Tunisian dialects (Arabic or Latin letters, alone or mixed with French) but never replies in them. A dialect message gets a reply in professional French, unless the customer asked for English, Spanish or Modern Standard Arabic. Both profiles, every channel.
