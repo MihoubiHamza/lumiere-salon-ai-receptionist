@@ -7,7 +7,7 @@ Two separate repositories:
 | Project | Folder | Remote | State |
 |---|---|---|---|
 | **Yasmine** - AI receptionist (n8n + Google Calendar) | `D:\Lumiere Salon AI Receptionist` | github.com/MihoubiHamza/lumiere-salon-ai-receptionist (public) | clean; last commit `69c3d61` + this file |
-| **Growth Engine** - the owner's sales CRM (find salons, outreach, inbox, Claude sales assistant) | `D:\lumiere-growth-engine` | none yet (local only) | clean; last commit `90797b2` |
+| **Growth Engine** - the owner's sales CRM (find salons, outreach, inbox, Claude sales assistant) | `D:\lumiere-growth-engine` | github.com/MihoubiHamza/lumiere-growth-engine (public, pushed 2026-12-02) | clean; last commit `90797b2` |
 
 The owner's goal: **get the first paying salon client in France.** Feature development is paused; the next work is outreach, not new features.
 
@@ -70,7 +70,7 @@ The owner's goal: **get the first paying salon client in France.** Feature devel
 - Test key `.env.openrouter-test`: limit $1.20, about $1.16 used.
 
 ### Growth Engine
-- Clean, all tests passing at `90797b2`, no remote. M3a not yet tried with a real Claude answer (paste-back format untested with real output).
+- Clean, all tests passing at `90797b2`, pushed to GitHub (public). M3a not yet tried with a real Claude answer (paste-back format untested with real output).
 
 ---
 
