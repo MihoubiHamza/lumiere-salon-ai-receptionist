@@ -113,6 +113,9 @@ function zoneSource() {
 // The zone helper as the generated glue creates it: the salon zone and n8n's Luxon DateTime.
 const ZONE_OF = (tzExpr) => 'createZone(' + tzExpr + ", typeof DateTime === 'undefined' ? null : DateTime)";
 // VOICE_* settings configure the Cohere node, not the engine.
+// How far ahead the appointment lookup searches. It must cover every bookable date: with 90 days, a
+// booking six months ahead was accepted but then "not found" (live test 2026-12-01).
+const FIND_AHEAD_DAYS = 365;
 const ENGINE_CFG_KEYS = Object.keys(CFG).filter((k) => typeof CFG[k] !== 'object' && !/^VOICE_/.test(k));
 function cfgLiteral() {
   const o = {}; for (const k of ENGINE_CFG_KEYS) o[k] = CFG[k];
@@ -334,7 +337,7 @@ matches.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 let result;
 if (!matches.length) {
   // Only this customer's own appointments are ever searched: never by a typed number or name.
-  result = 'NOT_FOUND: No appointments of this customer found' + (targetDate ? ' on ' + targetDate : ' in the next 90 days') + '.' +
+  result = 'NOT_FOUND: No appointments of this customer found' + (targetDate ? ' on ' + targetDate : ' in the next ${FIND_AHEAD_DAYS} days') + '.' +
     ' If the customer says it was booked from a different phone number, another channel or by someone else, do not search for it and never ask for that number: call Escalate_to_Staff (NEED_STAFF).';
 } else {
   result = 'FOUND: ' + matches.map((m, i) => (i + 1) + ') ' + m.summary + ' on ' + m.date + ' at ' + m.time + ' (until ' + m.until + (m.services ? '; services: ' + m.services : '') + ')').join('; ');
@@ -633,7 +636,7 @@ const OOO_NOTE = `{{ $('Chat Lock Acquired').first().json.outOfOrder ? "\\n[Syst
 // Reply language, right next to the customer's words: with a long multilingual prompt, models
 // drifted to the language of the prompt's examples (live tests 2026-12-01: English and Darija
 // customers were answered in Spanish or French).
-const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above: English, French, Spanish or Modern Standard Arabic. Maghrebi Arabic (the Algerian, Moroccan or Tunisian dialect, in Arabic or Latin letters, alone or mixed with French) is understood but NEVER written: answer it in professional French, unless the customer has asked for English, Spanish or Modern Standard Arabic. If the message has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. If the customer switches language, switch with them. The examples in your instructions are in several languages: they never change the reply language.]';
+const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above: English, French, Spanish or Modern Standard Arabic. Maghrebi Arabic (the Algerian, Moroccan or Tunisian dialect, in Arabic or Latin letters, alone or mixed with French) is understood but NEVER written: answer it in professional French, unless the customer has asked for English, Spanish or Modern Standard Arabic, or says they do not understand French (then Modern Standard Arabic). If the message has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. If the customer switches language, switch with them. The examples in your instructions are in several languages: they never change the reply language.]';
 
 const TOOL_FIELD = (id) => ({ id, displayName: id, required: false, defaultMatch: false, display: true, canBeUsedToMatch: true, type: 'string', removed: false });
 // booked_phone_number stays in the sub-workflow contract but is FIXED EMPTY on every AI tool:
@@ -969,6 +972,8 @@ function buildMain(wf) {
   addToolField(check, 'phone_number', CHECK_PHONE_EXPR);
   addToolField(check, 'exclude_appointment_time', EXCLUDE_OWN_EXPR);
   if (check.parameters.description.indexOf(CHECK_OWN_TEXT) < 0) check.parameters.description += CHECK_OWN_TEXT;
+  const fpa = must(wf, 'Find_Patient_Appointments');
+  fpa.parameters.description = fpa.parameters.description.replace(/looking up to \d+ days ahead/, 'looking up to ' + FIND_AHEAD_DAYS + ' days ahead');
   // requested_time is optional ("Leave empty ... to get the whole day's busy periods"), but a $fromAI()
   // without a default value is REQUIRED for n8n, which then rejected every whole-day check
   // (live tests 2026-12-01: "Received tool input did not match expected schema").
@@ -1101,9 +1106,11 @@ const PROMPT_LANGUAGE_EDITS = [
     '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.\n' +
     '- Maghrebi Arabic: understand the Algerian, Moroccan and Tunisian dialects, in Arabic letters or in Latin letters (Arabizi, with 3 / 7 / 9 for ع / ح / ق), alone or mixed with French. They differ ("I want" is "bghit" in Morocco and western Algeria, "nheb / nhab" in Algeria and Tunisia; "now" is "daba" in Morocco, "dorka" in Algeria, "tawa" in Tunisia): do not assume they are one language. If a word or expression is unclear, never guess its meaning - ask briefly, in French, what they mean.\n' +
     '  - NEVER reply in the dialect: no dialect words, no Arabizi, no dialect spelling, not even one word in the middle of a French reply. A customer who writes the dialect (or mixes it with French) gets a reply in professional, natural French.\n' +
-    '  - Exception: if the customer has clearly asked for another language you write (English, Spanish or Modern Standard Arabic - for example "en arabe s\'il vous plaît" or "بالعربية الفصحى"), use that language from then on.'],
+    '  - Exception: if the customer has clearly asked for another language you write (English, Spanish or Modern Standard Arabic - for example "en arabe s\'il vous plaît" or "بالعربية الفصحى"), use that language from then on.\n' +
+    '  - If the customer says they do not understand French (for example "ma nefhemch lfrancais", "ما نفهمش الفرنسية", "je comprends pas le français"), switch at once to clear, simple Modern Standard Arabic and keep it - never the dialect.'],
 ];
 function patchPrompt(p) {
+  p = p.replace(/appointments in the next \d+ days for the current WhatsApp number/, 'appointments in the next ' + FIND_AHEAD_DAYS + ' days for the current WhatsApp number');
   for (const [from, to] of PROMPT_LANGUAGE_EDITS) p = replaceOnce(p, from, to, 'prompt language rule');
   for (const [from, to] of PROMPT_CONFIRM_EDITS) p = replaceOnce(p, from, to, 'prompt confirmation rule');
   for (const [from, to] of PROMPT_OWNERSHIP_EDITS) p = replaceOnce(p, from, to, 'prompt ownership rule');
@@ -1144,6 +1151,9 @@ function build() {
   for (const n of ['booked_phone_number', 'customer_key']) if (!ft.parameters.workflowInputs.values.some((v) => v.name === n)) ft.parameters.workflowInputs.values.push({ name: n });
   must(find, 'Match & Format').parameters.jsCode = withEngine(FIND_GLUE);
   setCalendar(must(find, 'Find Upcoming Events'));
+  const fo = must(find, 'Find Upcoming Events').parameters.options;
+  fo.timeMax = fo.timeMax.replace(/plus\(\{days: \d+\}\)/, 'plus({days: ' + FIND_AHEAD_DAYS + '})');
+  if (fo.timeMax.indexOf('plus({days: ' + FIND_AHEAD_DAYS + '})') < 0) throw new Error('build: Find Upcoming Events range not set');
   out.find = find;
 
   const check = load(FILES.check);
@@ -1226,4 +1236,4 @@ if (require.main === module) {
   console.log((changed ? changed + ' file(s) ' + (checkOnly ? 'out of date' : 'written') : 'all workflows up to date') + label);
   if (checkOnly && changed) process.exit(1);
 }
-module.exports = { build, FILES, OUTPUT_FILES, OUT_ROOT, ERROR_WORKFLOW_FILE, ROOT, engineSource, confirmSource, zoneSource, ZONE_OF, assertZoneCode, pinOutputs, CONFIRM_PROMPT_BLOCK, SALON_SITUATIONS_BLOCK, TOOL_KEYS, addConfirmationGate, wireConfirmationGate, CONFIRM_INPUTS, CUSTOMER_KEY_EXPR, KEY_TOOLS, replaceOnce, FIND_OWN_TEXT, CHANGE_OWN_TEXT, CFG, ENV, SALON, salonInfoBlock, LANG_NAMES, VOICE_MODELS, checkTimezone };
+module.exports = { build, FILES, OUTPUT_FILES, OUT_ROOT, ERROR_WORKFLOW_FILE, ROOT, engineSource, confirmSource, zoneSource, ZONE_OF, assertZoneCode, pinOutputs, CONFIRM_PROMPT_BLOCK, SALON_SITUATIONS_BLOCK, FIND_AHEAD_DAYS, TOOL_KEYS, addConfirmationGate, wireConfirmationGate, CONFIRM_INPUTS, CUSTOMER_KEY_EXPR, KEY_TOOLS, replaceOnce, FIND_OWN_TEXT, CHANGE_OWN_TEXT, CFG, ENV, SALON, salonInfoBlock, LANG_NAMES, VOICE_MODELS, checkTimezone };

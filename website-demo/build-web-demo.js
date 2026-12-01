@@ -403,7 +403,7 @@ const LINES = {
   french: 'French - reply in French.',
   spanish: 'Spanish - reply in natural, standard Spanish.',
   arabic: 'Arabic letters - if this message is Modern Standard Arabic, reply in clear Modern Standard Arabic; if it is the Maghrebi dialect, or the visitor has been writing the dialect in this conversation, reply in professional French (unless they asked for Modern Standard Arabic).',
-  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect, in Arabic or Latin letters, possibly mixed with French) - understand it, but reply in professional French, never in the dialect (unless the visitor asked for English, Spanish or Modern Standard Arabic).',
+  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect, in Arabic or Latin letters, possibly mixed with French) - understand it, but reply in professional French, never in the dialect (unless the visitor asked for English, Spanish or Modern Standard Arabic, or says they do not understand French - then Modern Standard Arabic).',
   '': 'no clear language in this message (e.g. "ok") - keep the language of the conversation so far; if this is the first message, use ' + site + '.',
 };
 const langLine = 'Visitor language (detected from this message): ' + LINES[msgLang] + ' Website language button: ' + site + '.';
@@ -816,9 +816,9 @@ function buildFind() {
   demoCredentialsAndCode(wf, TOOL_CFG_SRC);
   demoCalendarNode(must(wf, 'Find Upcoming Events'),
     (c) => '={{ $now.setZone(' + c + '.TIMEZONE).startOf(\'day\').toISO() }}',
-    (c) => '={{ $now.setZone(' + c + '.TIMEZONE).plus({days: 90}).endOf(\'day\').toISO() }}');
+    (c) => '={{ $now.setZone(' + c + '.TIMEZONE).plus({days: ' + REAL.FIND_AHEAD_DAYS + '}).endOf(\'day\').toISO() }}');
   const [tx, ty] = must(wf, 'Execute Workflow Trigger').position;
-  put(wf, sticky('Note: find', '## Demo lookup\nLists this chat session\'s appointments for the next 90 days on the demo calendar. Calendar and timezone come from DEMO CONFIG (input `demo_config`).', [tx - 40, ty - 300], 640, 180, 5));
+  put(wf, sticky('Note: find', '## Demo lookup\nLists this chat session\'s appointments for the next ' + REAL.FIND_AHEAD_DAYS + ' days on the demo calendar. Calendar and timezone come from DEMO CONFIG (input `demo_config`).', [tx - 40, ty - 300], 640, 180, 5));
   return finish(wf, 'find');
 }
 function buildCheck() {

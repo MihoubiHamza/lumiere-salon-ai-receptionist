@@ -239,4 +239,20 @@ test('Z12 Check_Availability on a time that holds THIS customer\'s own appointme
   assert.notStrictEqual((await replyTo('yes', claim, otherStep)).sent, claim, 'still refused after a plain BUSY');
 });
 
+test('Z13 a booking months ahead is found again (lookup covers 365 days, live bug 2026-12-01: a 1 June booking was "not found"); the "does not understand French" rule is on every channel', async () => {
+  const env = H.makeEnv({ seed: 46 });
+  const [booked, found] = (await H.runAll(env, [async () => [
+    await H.callTool(env, 'book', { start_datetime: '2027-05-04T14:00:00', service_keys: 'womens_cut', summary: 'Julie Test - Coupe', notes: '', phone_number: P1, customer_key: 'wa:' + P1 }),
+    await H.callTool(env, 'find', { phone_number: P1, customer_key: 'wa:' + P1, appointment_date: '', patient_name: '', booked_phone_number: '' }),
+  ]]))[0];
+  assert.ok(/^SUCCESS: Booked/.test(booked.result), booked.result);
+  assert.ok(/^FOUND: 1\) Julie Test - Coupe on 2027-05-04 at 14:00/.test(found.result), 'seven months ahead: ' + found.result);
+  const demoFind = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, 'website-demo', 'Lumiere Salon - Website Demo - Find Appointments.json'), 'utf8'));
+  assert.ok(/plus\(\{days: 365\}\)/.test(JSON.stringify(demoFind)), 'website lookup range');
+  for (const f of ['Lumiere WhatsApp AI Agent (Cohere Transcribe).json', 'Lumiere Messenger AI Agent.json', 'Lumiere Instagram AI Agent.json', path.join('website-demo', 'Lumiere Salon - Website Demo.json')]) {
+    const s = JSON.stringify(JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8')));
+    assert.ok(s.indexOf('do not understand French') >= 0 && !/next 90 days|up to 90 days/.test(s), f);
+  }
+});
+
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));
