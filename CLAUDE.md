@@ -1,6 +1,6 @@
 # CLAUDE.md — Lumière Salon AI Receptionist
 
-Yasmine is an n8n + Google Calendar AI receptionist for a fictional salon. She works on WhatsApp, Messenger, Instagram and the website chat, in French, English, Spanish, Modern Standard Arabic and Maghrebi Arabic (Darija). `README.md` gives the overview, `SETUP.md` covers setup and import, `CHANGELOG.md` records what changed and why.
+Yasmine is an n8n + Google Calendar AI receptionist for a fictional salon. She works on WhatsApp, Messenger, Instagram and the website chat, replying in French, English, Spanish and Modern Standard Arabic; Maghrebi Arabic (Darija) is understood but always answered in French (owner policy: never written; an output guard in Sanitize AI Output enforces it). `README.md` gives the overview, `SETUP.md` covers setup and import, `CHANGELOG.md` records what changed and why.
 
 ## Source of truth and generated files
 
@@ -26,7 +26,7 @@ node tools/build-workflows.js; node tools/build-messenger.js; node tools/build-i
 ```
 
 - The four workflow builders accept `--check` (`build-salon-sheet.js` does not), which verifies the committed JSON is up to date without writing anything.
-- `cd tests; npm test; cd ..` runs all suites: 18 on the default configuration (327 tests), then the 15 workflow suites again on the France profile (290 tests) - 33 suite runs. The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
+- `cd tests; npm test; cd ..` runs all suites: 18 on the default configuration (331 tests), then the 15 workflow suites again on the France profile (294 tests) - 33 suite runs. The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
 - **Build profiles:** the default configuration (`lumiere.config.js`, Africa/Algiers) builds into the project folder. `profiles/fr/profile.js` (Europe/Paris, phone country code 33) builds into `profiles/fr/` with `$env:LUMIERE_PROFILE = 'fr'` before the same build commands (then `Remove-Item Env:LUMIERE_PROFILE`). The France files must differ from the default only by the zone name and the country code; never hand-edit them. Rebuild both after any change. Test fixtures use `H.localIso` / `H.localMs`, never a hard-coded offset.
 - `node website-demo/tests/web-demo.test.js` runs the website demo checks.
 - `node tools/preflight.js` is the offline pre-import check. It must say "Offline checks passed".

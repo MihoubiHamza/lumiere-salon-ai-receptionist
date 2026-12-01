@@ -148,26 +148,54 @@ test('Z7 an Arabic booking confirmation that gives the length ("30 دقيقة") 
   }
 });
 
-test('Z8 Maghrebi Arabic: "I booked it for you" without a Book call is refused, with a real booking it passes; the AI is told the script of each message (live test 2026-12-01)', async () => {
-  const BOOKED = [{ action: { tool: 'Book_Appointment' }, observation: 'SUCCESS: Booked "Khadija - Manicure" on 2026-10-10 16:00-16:45' }];
-  const cases = [
-    ['مرحبا خديجة، هاني حجزت ليك الموعد ديالك نهار السبت على الساعة 16:00.', [], false],
-    ['Wakha, 7jezt lik rdv nhar sebt 3la 16:00.', [], false],
-    ['Wakha, t-reservat lik le rdv: ghedwa 3la 15:00.', [], false],
-    ['مرحبا خديجة، هاني حجزت ليك الموعد ديالك نهار السبت على الساعة 16:00.', BOOKED, true],
-    ['واش بغيتي نحجز ليك نهار السبت على 16:00؟', [], true], // a question, not a claim
+// Replies a Maghrebi-dialect customer can get (scripted AI = these exact texts; NOT a test of what a real model writes).
+async function replyTo(customerText, output, steps) {
+  const env = H.makeEnv({ seed: 42, ai: { behave: () => ({ output, tools: async () => steps || [] }) } });
+  await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text: customerText }))]);
+  return { sent: env.rec.sends.filter((s) => s.to === P1).map((s) => s.text)[0], prompt: env.rec.ai[0].prompt };
+}
+const BOOKED = [{ action: { tool: 'Book_Appointment' }, observation: 'SUCCESS: Booked "Khadija Alaoui - Manucure" on 2026-10-10 16:00-16:45' }];
+test('Z8 the Maghrebi dialect is never written: dialect words or Arabizi in a reply are refused, even after a real booking and even one word inside a French reply (owner policy 2026-12-01)', async () => {
+  const refused = [
+    ['مرحبا خديجة، هاني حجزت ليك الموعد ديالك نهار السبت على الساعة 16:00.', BOOKED], // Moroccan, Arabic letters
+    ['Wakha, 7jezt lik rdv nhar sebt 3la 16:00.', BOOKED], // Arabizi
+    ['Salam, kayen rdv ghedwa 3la 15:00.', []], // Algerian, Latin letters
+    ['Parfait Khadija, votre rendez-vous est confirmé samedi à 16:00. Nchoufek sebt !', BOOKED], // one dialect word inside French
+    ['Votre rdv est bien noté, on se voit m3a 16:00.', BOOKED], // Arabizi inside French
+    ['واش بغيتي نحجز ليك نهار السبت على 16:00؟', []],
   ];
-  for (const [output, steps, passes] of cases) {
-    const env = H.makeEnv({ seed: 42, ai: { behave: () => ({ output, tools: async () => steps }) } });
-    await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text: 'salam, bghit rdv nhar sebt' }))]);
-    const got = env.rec.sends.filter((s) => s.to === P1).map((s) => s.text);
-    assert.strictEqual(got[0] === output, passes, (passes ? 'refused: ' : 'passed: ') + output + ' -> ' + got[0].slice(0, 60));
+  for (const [output, steps] of refused) assert.notStrictEqual((await replyTo('salam, bghit rdv nhar sebt', output, steps)).sent, output, 'must be refused: ' + output);
+  const allowed = [
+    ['Bonjour Khadija, votre rendez-vous manucure est confirmé pour samedi 10 octobre à 16:00 (45 minutes). À samedi !', BOOKED], // French
+    ['تم حجز موعدك يوم السبت 10 أكتوبر الساعة 16:00. ننتظرك!', BOOKED], // Modern Standard Arabic
+    ['Your manicure is booked for Saturday 10 October at 4pm, on the 3rd floor. See you then!', BOOKED], // English, 12-hour clock
+    ['Tu cita de manicura está reservada para el sábado 10 de octubre a las 16:00.', BOOKED], // Spanish
+  ];
+  for (const [output, steps] of allowed) assert.strictEqual((await replyTo('salam, bghit rdv nhar sebt', output, steps)).sent, output, 'must pass: ' + output);
+});
+test('Z9 every channel and the active profile carry the policy: understood, answered in French; the dialect output guard; one per-message reminder', () => {
+  const files = ['Lumiere WhatsApp AI Agent (Cohere Transcribe).json', 'Lumiere Messenger AI Agent.json', 'Lumiere Instagram AI Agent.json', path.join('website-demo', 'Lumiere Salon - Website Demo.json')];
+  for (const f of files) {
+    const w = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
+    const a = w.nodes.find((n) => n.name === 'AI Agent');
+    const sys = a.parameters.options.systemMessage, text = a.parameters.text;
+    assert.ok(sys.indexOf('- NEVER reply in the dialect: no dialect words, no Arabizi') >= 0 && sys.indexOf('gets a reply in professional, natural French') >= 0, f + ': prompt rule');
+    assert.ok(sys.indexOf('- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.') >= 0, f + ': MSA kept');
+    assert.ok(!/gets a reply in that dialect|reply in that dialect|simple and polite, in the SAME script/.test(sys + text), f + ': no rule tells the AI to write the dialect');
+    assert.strictEqual((text.match(/\[Language: write your whole reply/g) || []).length, 1, f + ': one reminder');
+    assert.ok(text.indexOf('is understood but NEVER written: answer it in professional French') >= 0, f + ': reminder says French');
+    assert.ok(w.nodes.find((n) => n.name === 'Sanitize AI Output').parameters.jsCode.indexOf('// >>> dialect output guard') >= 0, f + ': output guard');
   }
-  for (const [text, script] of [['salam, bghit rdv nhar sebt', 'Latin letters'], ['السلام عليكم، كاين موعد غدوة؟', 'Arabic letters']]) {
-    const env = H.makeEnv({ seed: 43, ai: { behave: () => ({ output: 'OK' }) } });
-    await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text }))]);
-    assert.ok(env.rec.ai[0].prompt.indexOf('(this message is written in ' + script + ')') >= 0, text + ': ' + env.rec.ai[0].prompt.slice(-400));
+});
+test('Z10 WhatsApp: the dialect in Arabic letters, in Latin letters and mixed with French reaches the AI unchanged with the French reply rule; Modern Standard Arabic and Spanish keep their own language', async () => {
+  for (const t of ['السلام عليكم، كاين موعد غدوة العشية؟', 'salam khti, kayen rdv ghedwa 3la 15h?', 'salam, bghit nakhod rdv dyal manucure nhar sebt', 'aslema, nheb rdv tawa ken famma blasa', 'wesh, je voudrais un rdv ghedwa, kayen?']) {
+    const { prompt } = await replyTo(t, 'OK');
+    assert.ok(prompt.indexOf(t) >= 0 && /is understood but NEVER written: answer it in professional French/.test(prompt), t);
   }
+  const C = require(path.join(H.ROOT, 'engine', 'confirm.js')).createConfirm();
+  assert.strictEqual(C.detectLang('أريد حجز موعد لقص الشعر يوم الثلاثاء'), 'ar', 'Modern Standard Arabic');
+  assert.strictEqual(C.detectLang('hola, quiero una cita para el viernes'), 'es');
+  assert.strictEqual(C.detectLang('hi, can I book a haircut please'), 'en');
 });
 
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));

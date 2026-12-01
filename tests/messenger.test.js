@@ -26,7 +26,7 @@ const PAGE = '102030405060708';
 const A = '24906340422315839', B = '7612345678901234', WAP = '213555000001';
 // Channel-aware customer key of a Messenger user on the salon Page.
 const FK = (psid, page) => 'fb:' + (page || PAGE) + ':' + psid;
-const REPLY = 'مرحبا، كيفاش نقدر نعاونك؟';
+const REPLY = 'مرحبا، كيف يمكنني مساعدتك؟'; // Modern Standard Arabic: a reply in the Maghrebi dialect is refused by the output guard
 const byNode = (w, n) => w.nodes.find((x) => x.name === n);
 
 // ------------------------------------------------------------------ harness

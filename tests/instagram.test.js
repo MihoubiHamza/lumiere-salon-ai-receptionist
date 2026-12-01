@@ -854,6 +854,23 @@ test('IV4 MOCKED response language: the server confirmation question follows the
   }
 });
 
+test('IV4b MOCKED Maghrebi dialect voice note (the transcription is MOCKED - real Whisper on the dialect is untested): the transcript reaches the AI with the "answer in French" rule; the server question is in French', async () => {
+  for (const [seed, said] of [[921, 'السلام عليكم، بغيت نلغي الموعد ديالي نهار الثلاثاء على العشرة.'], [922, 'salam, bghit nannuli rdv dyali nhar tlat 3la l3achra.']]) {
+    const e = env({ seed });
+    seedIgAppt(e);
+    e.voice.result = { text: said, language: 'arabic' };
+    e.ai.behave = aiCancels;
+    await all(e, [() => post(e, [voiceEv(e, A)])]);
+    noErrors(e);
+    const p = e.rec.ai[0].prompt;
+    assert.ok(p.indexOf(said) >= 0, 'the transcript reaches the AI');
+    assert.ok(/is understood but NEVER written: answer it in professional French/.test(p), 'reply-language rule next to the message');
+    assert.ok(/(^|\n)Pour confirmer : voulez-vous annuler votre rendez-vous “Lina - Manicure” du mardi 6 octobre à 10:00 \? Répondez Oui ou Non\.$/.test(lastIg(e, A)), lastIg(e, A));
+    assert.strictEqual(apptState(e), 'kept', 'a voice request only proposes');
+    lockFree(e, IK(A));
+  }
+});
+
 test('IV5 MOCKED download failure or a non-Meta link -> friendly reply only; nothing fetched elsewhere, nothing transcribed, nothing technical shown', async () => {
   const e = env({ seed: 918 });
   e.faults.voiceDownload = true;

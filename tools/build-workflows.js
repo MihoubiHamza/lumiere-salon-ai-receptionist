@@ -626,7 +626,7 @@ const OOO_NOTE = `{{ $('Chat Lock Acquired').first().json.outOfOrder ? "\\n[Syst
 // Reply language, right next to the customer's words: with a long multilingual prompt, models
 // drifted to the language of the prompt's examples (live tests 2026-12-01: English and Darija
 // customers were answered in Spanish or French).
-const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above: English, French, Spanish, Modern Standard Arabic, or Maghrebi Arabic (the Algerian, Moroccan or Tunisian dialect, in Arabic letters or in Latin letters such as "salam, kayen rdv ghedwa?", often mixed with French) - the dialect gets the dialect, in the same script (this message is written in {{ /[\\u0600-\\u06FF]/.test(String($json.userText || \'\')) ? \'Arabic letters\' : \'Latin letters\' }}). If it has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. If the customer switches language, switch with them. The examples in your instructions are in several languages: they never change the reply language.]';
+const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above: English, French, Spanish or Modern Standard Arabic. Maghrebi Arabic (the Algerian, Moroccan or Tunisian dialect, in Arabic or Latin letters, alone or mixed with French) is understood but NEVER written: answer it in professional French, unless the customer has asked for English, Spanish or Modern Standard Arabic. If the message has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. If the customer switches language, switch with them. The examples in your instructions are in several languages: they never change the reply language.]';
 
 const TOOL_FIELD = (id) => ({ id, displayName: id, required: false, defaultMatch: false, display: true, canBeUsedToMatch: true, type: 'string', removed: false });
 // booked_phone_number stays in the sub-workflow contract but is FIXED EMPTY on every AI tool:
@@ -782,7 +782,18 @@ function buildMain(wf) {
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, "const chatId = $('Dedup & Filter Prep').first().json.chatId;\n",
     "const chatId = $('Dedup & Filter Prep').first().json.customerKey || $('Dedup & Filter Prep').first().json.chatId;\n", 'sanitize counter key');
   // Server-written text and server-completed changes (Confirmation Output, structured fields).
+  // Yasmine never writes the Maghrebi dialect (owner's policy 2026-12-01): an AI reply with clear dialect
+  // words or Arabizi is refused like any other bad output. Rebuilt from engine/confirm.js on every build.
+  const DZ_START = '// >>> dialect output guard (generated from engine/confirm.js)\n', DZ_END = '// <<< dialect output guard\n';
+  const cf = require(path.join(ROOT, 'engine', 'confirm.js')).createConfirm();
+  const DZ_GUARD = DZ_START + 'const DZ_L = new Set(' + JSON.stringify(cf.DZ_LATIN) + '), DZ_A = new Set(' + JSON.stringify(cf.DZ_ARABIC) + ');\n' +
+    "if (!isCorrupted && (rawOutput.toLowerCase().split(/[^a-z0-9\\u0600-\\u06FF]+/).some((t) => DZ_L.has(t) || DZ_A.has(t)) || /(^|[^a-z0-9])[a-z]+[379][a-z]+(?![a-z0-9])/i.test(rawOutput))) {\n" +
+    "  isCorrupted = true;\n  reason = 'reply written in the Maghrebi dialect (it is understood, but replies are in French by default)';\n}\n" + DZ_END;
+  const dzA = sn.parameters.jsCode.indexOf(DZ_START);
+  if (dzA >= 0) sn.parameters.jsCode = sn.parameters.jsCode.slice(0, dzA) + sn.parameters.jsCode.slice(sn.parameters.jsCode.indexOf(DZ_END, dzA) + DZ_END.length);
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '// --- CONSECUTIVE ERROR TRACKING & FORCE PAUSE ---\n', SANITIZE_SERVER_RESULTS + '// --- CONSECUTIVE ERROR TRACKING & FORCE PAUSE ---\n', 'sanitize server results');
+  // before the server-results block, so text the SERVER wrote is never checked as an AI reply
+  sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '// Text written by the SERVER in this execution', DZ_GUARD + '// Text written by the SERVER in this execution', 'sanitize dialect guard');
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, 'let finalOutput = rawOutput;\n', 'let finalOutput = usedServerRecord ? item.recentText : rawOutput;\n', 'sanitize server record output');
   // "دقيقة" (minute) is a stalling promise ("one minute, let me check"), but "30 دقيقة" is a service
   // length: every Arabic booking confirmation that gave the length was replaced by the technical
@@ -1068,19 +1079,16 @@ const SALON_SITUATIONS_BLOCK = '## EVERYDAY SALON SITUATIONS (how real customers
   '- "Thanks", "ok", "see you", "👍" after something was agreed: reply in one short warm line (no new questions, no repeating the whole booking).\n' +
   '- A customer who goes quiet in the middle of a booking and comes back later: check again before confirming any time (times can be taken meanwhile).\n\n';
 
-// Maghrebi Darija (added 2026-12-01, all profiles): customers who write Darija get Darija; Modern
-// Standard Arabic stays for customers who write it.
+// Maghrebi Arabic (Darija), all profiles (owner's policy 2026-12-01): understood in either script, alone or
+// mixed with French, but NEVER written - French by default. Modern Standard Arabic stays for customers who write it.
 const PROMPT_LANGUAGE_EDITS = [
   ['- You speak English, French, Spanish and Arabic. Always reply in the language the customer used in their latest message',
-    '- You speak English, French, Spanish, Modern Standard Arabic and Maghrebi Arabic (the Algerian, Moroccan and Tunisian dialects). Always reply in the language the customer used in their latest message'],
+    '- You write English, French, Spanish and Modern Standard Arabic, and you understand Maghrebi Arabic (the Algerian, Moroccan and Tunisian dialects). Always reply in the language the customer used in their latest message (Maghrebi Arabic: see below)'],
   ['- Arabic: reply in clear, simple Modern Standard Arabic, even when the customer writes in a regional dialect. Never imitate a dialect.',
     '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.\n' +
-    '- Maghrebi Arabic: a customer who writes the Algerian, Moroccan or Tunisian dialect, in Arabic letters or in Latin letters (Arabizi, with 3 / 7 / 9 for ع / ح / ق), often mixed with French, gets a reply in that dialect, simple and polite, in the SAME script. Never mistake it for Modern Standard Arabic or for French.\n' +
-    '  - Keep it neutral and easy to read across the Maghreb (for example "kayen / كاين", "ghedwa / غدوة", "wakha / وخا", "3la / على"). Reuse the French salon words they use (rdv, coupe, brushing, manucure). Be warm and respectful, never exaggerated slang, and never "khti" / "khouya" unless the customer uses that tone first.\n' +
-    '  - The dialects differ: "I want" is "bghit" in Morocco and western Algeria but "nheb / nhab" in Algeria and Tunisia; "now" is "daba" (Morocco), "dorka / درك" (Algeria), "tawa / توا" (Tunisia). Do not assume one country\'s dialect, and do not switch dialect within a conversation.\n' +
-    '  - If a word or expression is unclear, never guess its meaning: ask briefly and politely what they mean (in their dialect).\n' +
-    '  - Dates, times, prices and service names must stay unambiguous: write times as 24-hour digits ("15:00") and add the service name the customer will recognise ("manucure / المانيكير").\n' +
-    '  - Never assume an Arabic-speaking customer wants the dialect: someone writing Modern Standard Arabic, French or English gets that language.'],
+    '- Maghrebi Arabic: understand the Algerian, Moroccan and Tunisian dialects, in Arabic letters or in Latin letters (Arabizi, with 3 / 7 / 9 for ع / ح / ق), alone or mixed with French. They differ ("I want" is "bghit" in Morocco and western Algeria, "nheb / nhab" in Algeria and Tunisia; "now" is "daba" in Morocco, "dorka" in Algeria, "tawa" in Tunisia): do not assume they are one language. If a word or expression is unclear, never guess its meaning - ask briefly, in French, what they mean.\n' +
+    '  - NEVER reply in the dialect: no dialect words, no Arabizi, no dialect spelling, not even one word in the middle of a French reply. A customer who writes the dialect (or mixes it with French) gets a reply in professional, natural French.\n' +
+    '  - Exception: if the customer has clearly asked for another language you write (English, Spanish or Modern Standard Arabic - for example "en arabe s\'il vous plaît" or "بالعربية الفصحى"), use that language from then on.'],
 ];
 function patchPrompt(p) {
   for (const [from, to] of PROMPT_LANGUAGE_EDITS) p = replaceOnce(p, from, to, 'prompt language rule');

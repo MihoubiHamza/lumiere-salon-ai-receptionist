@@ -1,7 +1,7 @@
 # Lumière Hair & Beauty Studio — AI Receptionist (demo)
 
 Yasmine, the AI receptionist, set up for **Lumière Hair & Beauty Studio**, a fictional, modern hair and beauty salon.
-She answers customers on **WhatsApp**, **Facebook Messenger**, **Instagram Direct** (text and voice messages; replies are text) and the **website chat**, explains services, prices and durations, and books, reschedules and cancels appointments in Google Calendar. She speaks **French, English, Spanish, Modern Standard Arabic and Maghrebi Arabic (Algerian, Moroccan and Tunisian Darija, in Arabic or Latin letters)**.
+She answers customers on **WhatsApp**, **Facebook Messenger**, **Instagram Direct** (text and voice messages; replies are text) and the **website chat**, explains services, prices and durations, and books, reschedules and cancels appointments in Google Calendar. She replies in **French, English, Spanish and Modern Standard Arabic**, and understands **Maghrebi Arabic** (Algerian, Moroccan and Tunisian Darija, in Arabic or Latin letters, also mixed with French), which she answers in French.
 
 All salon data (address, phone, prices, durations, policies, opening hours) is **fictional demo data**.
 
@@ -65,7 +65,7 @@ One thing the files cannot enforce: the salon needs its **own Meta app and Whats
 
 ## Testing the demo
 
-**Automated (no n8n needed):** `cd tests && npm test` runs all 18 suites on the default configuration (327 tests: WhatsApp, tools, service resolution, service changes, concurrency, Messenger, Instagram, appointment authorization, website demo, website page, resource isolation, time zones), then the 15 workflow suites again on the France build profile (290 tests). They run the real workflow JSON in an n8n emulator with a fake Google Calendar and a scripted AI.
+**Automated (no n8n needed):** `cd tests && npm test` runs all 18 suites on the default configuration (331 tests: WhatsApp, tools, service resolution, service changes, concurrency, Messenger, Instagram, appointment authorization, website demo, website page, resource isolation, time zones), then the 15 workflow suites again on the France build profile (294 tests). They run the real workflow JSON in an n8n emulator with a fake Google Calendar and a scripted AI.
 
 **Website (live AI):** follow the test script in `website-demo/README.md`. Use the suggested questions on the chat chips:
 - "Hi! I'd like to book a haircut for tomorrow."
@@ -87,7 +87,7 @@ One thing the files cannot enforce: the salon needs its **own Meta app and Whats
 
 ## Known limits (honest list)
 
-- **Maghrebi Arabic (Darija), added 2026-12-01:** the prompt tells Yasmine to answer the dialect in the same script, to keep it neutral across Algeria, Morocco and Tunisia, and to ask instead of guessing an unclear expression; Modern Standard Arabic stays for customers who write it. The yes/no classifier knows clear Darija words (ewa, wakha, واه, lala, خليه) and leaves ambiguous ones out (ايه, safi). Tested live only in 5 simulated conversations (one run each). The server's own Yes/No questions are in Modern Standard Arabic for Arabic letters and in French or English for Latin letters (no Darija texts). Darija voice notes are untested.
+- **Maghrebi Arabic (Darija), owner's policy 2026-12-01: understood, never written.** A customer who writes the dialect (either script, alone or mixed with French) gets a reply in professional French, unless they asked for English, Spanish or Modern Standard Arabic; Modern Standard Arabic gets Modern Standard Arabic. The server's own Yes/No questions follow the same rule (French for the dialect). A reply that still contains clear dialect words or Arabizi is refused by Sanitize AI Output (the customer gets the technical fallback; two in a row pause the bot like any other bad output). The yes/no classifier knows clear Darija words (ewa, wakha, واه, lala, خليه) and leaves ambiguous ones out (ايه, safi). Whether a real model always follows the French-reply rule is **not yet tested** (simulated tests only). Voice: see below - Darija voice notes are not supported on WhatsApp or Messenger (Spanish-only transcription) and untested on Instagram.
 - **AI model:** `CHAT_MODEL` in `lumiere.config.js` (`google/gemini-3.1-flash-lite` since 2026-12-01; `google/gemini-2.5-flash` was withdrawn from OpenRouter). Live-model tests on 2026-12-01 (32 real-life conversations, 4 channels, 4 languages, typos, Darija, voice transcripts) are summarised in `CHANGELOG.md`. Still seen there:
   - Arabic replies sometimes use feminine forms for an unknown customer, and calendar titles sometimes use another language's service name (staff-facing only);
   - after a confirmed change, a "thanks" can get the server's plain "That is already done" text instead of a warmer line;

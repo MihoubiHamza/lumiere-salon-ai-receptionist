@@ -1,5 +1,24 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Maghrebi Arabic: understood, never written (2026-12-01)
+
+Owner's policy: Yasmine understands the Algerian, Moroccan and Tunisian dialects (Arabic or Latin letters, alone or mixed with French) but never replies in them. A dialect message gets a reply in professional French, unless the customer asked for English, Spanish or Modern Standard Arabic. Both profiles, every channel.
+
+- **Recognition and reply language are separate:**
+  - Recognition: one marker list in `engine/confirm.js` (`isMaghrebi`, `DZ_LATIN`, `DZ_ARABIC`, Arabizi with 3 / 7 / 9 between letters). Words shared with other languages are left out (salam, daba, fin, ana, نحب "we love", ليوم "for the day", توا, درك, مليح). A word that starts with 3 / 7 / 9 is listed instead of matched by a pattern, so "3pm" or "7th" never count.
+  - Reply language: the prompt (LANGUAGE CONSTRAINTS) and the per-message reminder say "understood, answered in French". The per-message script hint was removed: the reply no longer depends on the script.
+  - The website demo's language line uses the same lists ("understand it, but reply in professional French").
+- **The server's own texts:** `detectLang` returns French for the dialect, so the Yes/No questions are in French (before: Modern Standard Arabic for Arabic letters).
+- **Output guard** (Sanitize AI Output, regenerated from `engine/confirm.js` on every build): an AI reply with clear dialect words or Arabizi is refused, even one word inside a French reply. The customer then gets the technical fallback; two in a row pause the bot like any other bad output.
+- **Kept:** the dialect yes/no words of the classifier, the dialect booking-claim filter, the six earlier fixes.
+- **Voice (audit, no change):**
+  - WhatsApp and Messenger: Cohere with a fixed Spanish language, so a dialect voice note comes out garbled and the AI asks the customer to type. Supporting the dialect there means a fixed Arabic language (breaks Spanish) or moving to Whisper auto-detect (a model change and paid tests): the owner's decision.
+  - Instagram: Whisper large-v3 with auto-detect already runs. Whether it transcribes the dialect usably is untested (real recordings and a paid call needed).
+  - Website: text only.
+- **Tests (simulated: scripted AI and mocked transcription, no real model):** D3 (Yes/No question in French for the dialect in both scripts and mixed with French, Modern Standard Arabic for Modern Standard Arabic); Z8 (the guard refuses dialect / Arabizi replies, also one word in French, and lets French, Modern Standard Arabic, English with "3pm" / "3rd" and Spanish through); Z9 (WhatsApp, Messenger, Instagram and website files of the active profile carry the rule, the reminder and the guard); Z10 (dialect messages reach the AI with the French rule; Modern Standard Arabic, Spanish and English keep theirs); IV4b (a MOCKED dialect voice transcript on Instagram reaches the AI; the server question is French); web L1 / L2 updated. A Messenger fixture reply written in Darija was replaced by Modern Standard Arabic (the guard refused it). `npm test`: 33 suite runs, 331 default + 294 France, 0 failed.
+- **Not tested:** what a real model writes under the new rule (no paid calls approved; the test key is empty); real dialect voice notes; real n8n.
+- **Rebuilt:** all workflows of both configurations. Not imported or deployed.
+
 ## France profile replaces the UK profile; Maghrebi Arabic (Darija) (2026-12-01)
 
 The owner now targets salons in France instead of the UK. The UK work stays recoverable in commit `9bb4fa5`.

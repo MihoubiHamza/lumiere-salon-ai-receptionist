@@ -355,6 +355,21 @@ test('D2 WhatsApp: a Darija-speaking customer cancels with "ewa" (Latin letters)
   }
 });
 
+test('D3 the server\'s own Yes/No question: French for the Maghrebi dialect (Arabic or Latin letters, mixed with French), Modern Standard Arabic for Modern Standard Arabic', async () => {
+  for (const [said, re] of [
+    ['السلام عليكم، بغيت نلغي الموعد ديالي نهار الثلاثاء', /^Pour confirmer : voulez-vous annuler votre rendez-vous/],
+    ['salam, bghit nannuli rdv ta3 lmardi', /^Pour confirmer : voulez-vous annuler votre rendez-vous/],
+    ['wesh je veux annuler mon rdv de mardi', /^Pour confirmer : voulez-vous annuler votre rendez-vous/],
+    ['أريد إلغاء موعدي يوم الثلاثاء من فضلك', /^للتأكيد: هل تريد إلغاء موعدك/],
+  ]) {
+    const env = makeEnv({ seed: 650 });
+    seedAppt(env, 'apptone1', A, DAY, '10:00', 'Amina - Manicure');
+    aiProposesCancel(env, 'OK');
+    await chat(env, said);
+    assert.ok(re.test(sendsTo(env, A).slice(-1)[0]), said + ' -> ' + sendsTo(env, A).slice(-1)[0]);
+  }
+});
+
 test('V1 a voice confirmation never authorizes a change: the execution workflow refuses anything but typed text', async () => {
   for (const via of ['voice', '', undefined, 'button']) {
     const env = makeEnv({ seed: 640 });

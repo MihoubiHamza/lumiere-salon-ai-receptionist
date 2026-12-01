@@ -89,8 +89,29 @@ function createConfirm() {
   const FR = set('oui non je vous votre merci bonjour annuler annulez rendez rdv deplacer garder confirme svp stp est pas mon ma');
   const ES = set('si gracias vale quiero cita cancelar cambiar mover claro por favor mi hola confirmo dejala mantener');
   const EN = set('yes please thanks cancel keep move my appointment the confirm hello hi sure okay');
+  // Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) markers: words that are clearly dialect
+  // and not ordinary French / Spanish / English / Modern Standard Arabic. Left out on purpose:
+  // salam, daba, fin, ana (other languages), نحب ("we love"), ليوم ("for the day"), توا, درك, مليح.
+  // Used to RECOGNISE the dialect: it is understood, and answered in French (never in the dialect).
+  const DZ_LATIN = new Set(['kayen', 'kayn', 'kain', 'kayna', 'wach', 'wech', 'wesh', 'wash', 'bghit', 'bghina', 'nheb', 'nhab', 'nhebb',
+    '3andkom', '3andek', '3ndkom', 'andkom', 'ghedwa', 'ghodwa', 'ghadwa', 'lyoum', 'lyouma', 'chhal', 'ch7al', 'sh7al', 'chhel', 'bezaf', 'bzaf',
+    'mlih', 'mzyan', 'mezyan', 'sahit', 'khti', 'khouya', 'wakha', 'waxa', 'ewa', 'labas', 'rani', 'raki', 'kifach', 'kifash', 'imta', 'wa9tach',
+    'waqtach', 'lwa9t', 'machi', 'walo', 'smiti', 'smiyti', 'barcha', 'tawa', 'nchoufek', 'ntsena', 'bsaha', 'yaatik', 'ya3tik', 'mabghitch',
+    'dyal', 'dial', 'ta3', 'nta3', 'blasa', 'blassa', 'bach', 'kifah', 'aslema', 'famma', '3afak', 'chokran',
+    '3la', '3and', '3andi', '3endi', '3ndi', '3lach', '3lah', '7ta', '7na', '9bel', '3ad']); // a word that STARTS with 3/7/9 is listed here: a pattern would also match "3pm" or "7th"
+  const DZ_ARABIC = new Set(['كاين', 'كاينة', 'كاينه', 'واش', 'بغيت', 'غدوة', 'غدوه', 'شحال', 'بزاف', 'مزيان', 'صحيت', 'ختي', 'خويا', 'وخا', 'راني',
+    'كيفاش', 'وقتاش', 'دابا', 'ماشي', 'والو', 'برشا', 'نتلاقاو', 'ديال', 'تاع', 'نتاع', 'بلاصة', 'بلاصه', 'هاني', 'باش', 'نلغي', 'تاعي', 'تاعك']);
+  // Arabizi: a 3 / 7 / 9 standing for ع / ح / ق between letters ("m3ak", "sa7a", "wa9t").
+  const ARABIZI = /(^|[^a-z0-9])[a-z]+[379][a-z]+(?![a-z0-9])/i;
+  function isMaghrebi(message) {
+    const raw = String(message == null ? '' : message).toLowerCase();
+    const tokens = raw.split(/[^a-z0-9؀-ۿ]+/).filter(Boolean);
+    return tokens.some((t) => DZ_LATIN.has(t) || DZ_ARABIC.has(t)) || ARABIZI.test(raw);
+  }
   function detectLang(message) {
     const raw = String(message == null ? '' : message);
+    // The dialect (either script, alone or mixed with French) is answered in French.
+    if (isMaghrebi(raw)) return 'fr';
     if (/[؀-ۿ]/.test(raw)) return 'ar';
     if (/[¿¡ñ]/i.test(raw)) return 'es';
     const tok = words(normalize(raw));
@@ -267,6 +288,6 @@ function createConfirm() {
   // The part of a pending record that may leave the lock object (no identity key).
   const pub = (rec) => (rec ? Object.assign({ id: rec.id, act: rec.act, ev: rec.ev, os: rec.os, oe: rec.oe, ns: rec.ns || null, ne: rec.ne || null, sum: rec.sum || '', svc: rec.svc || '', at: rec.at, exp: rec.exp },
     isChange(rec) ? { nl: rec.nl, nm: rec.nm, ol: rec.ol || null } : {}) : null);
-  return { classify, normalize, detectLang, when, clock, what, texts, ask, done, already, isChange, chipKey, mark, unmark, pub };
+  return { classify, normalize, detectLang, isMaghrebi, DZ_LATIN: [...DZ_LATIN], DZ_ARABIC: [...DZ_ARABIC], when, clock, what, texts, ask, done, already, isChange, chipKey, mark, unmark, pub };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { createConfirm };

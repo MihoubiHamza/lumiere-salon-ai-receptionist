@@ -1056,12 +1056,11 @@ test('RL7 counters hold only hashed keys and counts: no session id, IP or messag
 // ================================================================= Maghrebi Arabic (Darija), 2026-12-01
 // The language line the AI gets for each message (detection only - simulated, no real model).
 const LL = {
-  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Latin letters',
-  maghrebi_ar: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect) in Arabic letters',
+  maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect, in Arabic or Latin letters, possibly mixed with French) - understand it, but reply in professional French, never in the dialect',
   arabic: 'Arabic letters - reply in clear Modern Standard Arabic',
   french: 'French - reply in French.', spanish: 'Spanish - reply in natural, standard Spanish.', english: 'English - reply in English.',
 };
-test('L1 language line: Algerian, Moroccan and Tunisian dialect in both scripts, French-dialect mixes, Modern Standard Arabic, French, Spanish, English', async () => {
+test('L1 language line: the Algerian, Moroccan and Tunisian dialect (both scripts, mixed with French) is recognised and answered in French; Modern Standard Arabic, French, Spanish, English keep their own language', async () => {
   const env = makeEnv({ ai: { behave: () => ({ thinkMs: 10, output: 'OK' }) } });
   const cases = [
     ['salam, kayen rdv ghedwa l brushing? 3la 15h', 'maghrebi'], // Algerian, Latin letters
@@ -1069,10 +1068,10 @@ test('L1 language line: Algerian, Moroccan and Tunisian dialect in both scripts,
     ['salam, bghit nakhod rdv l manucure, wach kayn chi blassa?', 'maghrebi'], // Moroccan
     ['aslema, nheb rdv tawa ken famma blasa', 'maghrebi'], // Tunisian
     ['wesh, je voudrais un rdv ghedwa, kayen?', 'maghrebi'], // French mixed with dialect
-    ['السلام عليكم، كاين موعد غدوة العشية؟', 'maghrebi_ar'], // Algerian, Arabic letters
-    ['بغيت ندير موعد للمانيكير، واش كاين شي بلاصة دابا؟', 'maghrebi_ar'], // Moroccan, Arabic letters
+    ['السلام عليكم، كاين موعد غدوة العشية؟', 'maghrebi'], // Algerian, Arabic letters
+    ['بغيت ندير موعد للمانيكير، واش كاين شي بلاصة دابا؟', 'maghrebi'], // Moroccan, Arabic letters
     ['مرحبا، أريد حجز موعد لقص الشعر يوم الثلاثاء من فضلك', 'arabic'], // Modern Standard Arabic stays Modern Standard Arabic
-    ['bonjour je voudrais un rdv samedi pour une coupe, wakha?', 'french'], // one dialect word in a French message
+    ['bonjour je voudrais un rdv samedi pour une coupe, wakha?', 'maghrebi'], // one dialect word in a French message: French reply either way
     ['bjr vous avez une dispo mercredi pour un brushing ?', 'french'],
     ['hola, teneis hueco el viernes para manicura?', 'spanish'],
     ['Ana quiere una cita el viernes por la tarde', 'spanish'], // "Ana" is a name, not a dialect marker
@@ -1089,7 +1088,7 @@ test('L1 language line: Algerian, Moroccan and Tunisian dialect in both scripts,
 test('L2 the visitor switches language mid-conversation: every message gets its own language line; the prompt keeps the dialect rules', async () => {
   const env = makeEnv({ ai: { behave: () => ({ thinkMs: 10, output: 'OK' }) } });
   const s = sid();
-  const seq = [['Bonjour, vous avez de la place samedi ?', 'french'], ['ewa, kayen ghedwa 3la 10h?', 'maghrebi'], ['واش كاين غدوة العشية؟', 'maghrebi_ar'], ['sorry, can we do it in English?', 'english'], ['vale, el sábado entonces', 'spanish']];
+  const seq = [['Bonjour, vous avez de la place samedi ?', 'french'], ['ewa, kayen ghedwa 3la 10h?', 'maghrebi'], ['واش كاين غدوة العشية؟', 'maghrebi'], ['sorry, can we do it in English?', 'english'], ['vale, el sábado entonces', 'spanish']];
   for (const [text, want] of seq) {
     const n = env.aiCalls.length;
     await send(env, msg(s, text, 'fr'));
@@ -1098,8 +1097,8 @@ test('L2 the visitor switches language mid-conversation: every message gets its 
     assert.ok(/\[Language: write your whole reply in the language of the customer message above/.test(c.prompt), 'per-message reminder');
   }
   const sys = env.aiCalls[0].system;
-  for (const rule of ['- Maghrebi Arabic: a customer who writes the Algerian, Moroccan or Tunisian dialect', 'never guess its meaning: ask briefly and politely', 'Never assume an Arabic-speaking customer wants the dialect', '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.']) assert.ok(sys.indexOf(rule) >= 0, rule);
-  assert.ok(sys.indexOf('even when the customer writes in a regional dialect') < 0, 'the old "always Modern Standard Arabic" rule is gone');
+  for (const rule of ['- Maghrebi Arabic: understand the Algerian, Moroccan and Tunisian dialects', 'never guess its meaning - ask briefly, in French', '- NEVER reply in the dialect', '- Modern Standard Arabic: a customer who writes Modern Standard Arabic gets clear, simple Modern Standard Arabic.']) assert.ok(sys.indexOf(rule) >= 0, rule);
+  assert.ok(!/reply in that dialect|gets a reply in that dialect/.test(sys), 'nothing tells the AI to write the dialect');
 });
 
 runTests('web-demo').then((r) => process.exit(r.fail ? 1 : 0));
