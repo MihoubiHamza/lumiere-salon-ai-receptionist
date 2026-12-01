@@ -799,6 +799,8 @@ function buildMain(wf) {
   // length: every Arabic booking confirmation that gave the length was replaced by the technical
   // fallback, and the customer booked again (live tests 2026-12-01).
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '    /دقيقة/,\n', '    /(?<![0-9٠-٩]\\s{0,2})دقيقة/,\n', 'sanitize arabic minute');
+  // "It is booked" is true when Book answered ALREADY_BOOKED (the customer's own appointment holds that time).
+  sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, 'if (!obs.some(o => /SUCCESS/.test(o)))', 'if (!obs.some(o => /SUCCESS|ALREADY_BOOKED/.test(o)))', 'sanitize already booked');
   // Booking claims in Maghrebi Arabic (live test 2026-12-01: "هاني حجزت ليك الموعد" with no Book call).
   // Only "I booked it FOR YOU" forms: a bare "حجزت" can also mean "you booked".
   const BOOK_CLAIM = "{ tool: 'Book_Appointment', patterns: [/تم حجز/, /حجزنا/,";
@@ -941,6 +943,7 @@ function buildMain(wf) {
   rv.new_summary = upgradeText(rv.new_summary, [NEW_SUMMARY_OLD, NEW_SUMMARY_NEW], 'reschedule new_summary');
   const book = must(wf, 'Book_Appointment');
   if (book.parameters.description.indexOf('BUSY_RETRY') < 0) book.parameters.description += RESULT_CODES + ' A repeated identical request is detected and never creates a second appointment.';
+  if (book.parameters.description.indexOf('ALREADY_BOOKED') < 0) book.parameters.description += ' ALREADY_BOOKED = nothing new was booked because that time already holds THIS customer\'s own appointment (for example you already booked it earlier in the conversation): if they are confirming it, tell them it is booked - never say the time was taken.';
   // Services (2026-11-25): the length comes from the catalogue via service_keys - the AI no longer
   // sends an end time (Book) or a duration (Check).
   dropToolField(book, 'end_datetime');

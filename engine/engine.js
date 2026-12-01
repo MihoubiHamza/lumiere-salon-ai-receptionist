@@ -633,6 +633,15 @@ function createEngine(CFG, CONF, Z) {
     const b = s.b;
     const hit = busyView(s.lists.day, s.L.held.st.j).filter((x) => b.gone.indexOf(x.id) < 0).find((x) => overlaps(b.s, b.e, x.s, x.e));
     if (hit && hit.allDay) return finish(s, R('CLOSED_DAY', 'CLOSED_DAY: ' + ymd(b.s) + ' is marked as unavailable on the salon calendar (for example a holiday or the salon is closed). Nothing was booked. Tell the customer this day is not available and ask for a different day.'));
+    // The slot holds THIS customer's own appointment (owner field or this customer's journal entry -
+    // never the title): typically the AI booking again after "yes" because n8n's memory keeps no tool
+    // calls. Saying "the time was just taken" would be false (seen live 2026-12-01).
+    const ownEv = hit && !hit.allDay ? (s.lists.day || []).find((ev) => ev.id === hit.id && isTimed(ev) && phoneMatches(ev, b.idn)) : null;
+    const ownJ = !!hit && !hit.allDay && !ownEv && !!hit.j && (latestJournal(s.L.held.st.j)[hit.id] || {}).k === b.k;
+    if (ownEv || ownJ) {
+      const sum = ownEv ? cleanSummary(ownEv.summary) : '';
+      return finish(s, R('ALREADY_BOOKED', 'ALREADY_BOOKED: Nothing new was booked. This time already holds THIS customer\'s own appointment' + (sum ? ' "' + sum + '"' : '') + ' at ' + fmtLocal(hit.s) + '-' + hm(hit.e) + ' (booked earlier). If the customer is confirming or repeating the booking already made, tell them it IS booked - never say the time was taken. If this booking was for a different person, nothing was booked for them: say so and ask for a different time.'));
+    }
     if (hit) return finish(s, R('CONFLICT', 'CONFLICT: That time is already booked (another appointment at ' + hm(hit.s) + '). This can happen when booking two people back-to-back in the same conversation, or when a long service overlaps the next appointment. Tell the customer the real conflicting time and ask them to choose a different time for this appointment - never silently pick a different time yourself - then call Book_Appointment again with their new choice.'));
     if (!leaseOk(s, now)) return finish(s, resBusy(s));
     b.id = randId(rnd, 'nb', 24);

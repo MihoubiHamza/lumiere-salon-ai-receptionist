@@ -1,5 +1,14 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Booking: the customer's own appointment is "already booked", not "taken" (2026-12-01)
+
+- **Bug (seen live on the website demo):** after a successful booking, a further "oui, je confirme" made the AI call Book_Appointment again. The engine answered CONFLICT against the customer's OWN appointment, and the AI told the visitor the slot "was just taken". Cause: n8n's memory keeps the chat text, not the tool calls.
+- **Fix (engine):** when the conflicting appointment belongs to this same customer (owner field, or this customer's journal entry - never the title), Book returns `ALREADY_BOOKED` with that appointment, and tells the AI: if they are confirming, say it is booked; if it was for another person, nothing was booked for them. A different customer still gets CONFLICT; nothing new is ever written. The duplicate rule itself is unchanged (a same-title repeat is still "already booked, duplicate").
+- Book_Appointment's description explains `ALREADY_BOOKED`; Sanitize AI Output accepts it as proof for "it is booked" (otherwise that true reply would be replaced by the fallback).
+- Caught by the tests during the change: a first version crashed every booking without a conflict; fixed before commit.
+- **Tests:** new Z11 (WhatsApp and Instagram keys; another customer; the reply passes). `npm test`: 33 suite runs, 332 default + 295 France, 0 failed.
+- **Rebuilt:** all workflows of both configurations. Deployment: see the next entry.
+
 ## Deployed: website demo, France build (2026-12-01)
 
 The live website demo still used `google/gemini-2.5-flash` (withdrawn), so it could not answer. With the owner's approval, only the 6 website-demo workflows were replaced; nothing else on the instance changed.

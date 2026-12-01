@@ -198,4 +198,24 @@ test('Z10 WhatsApp: the dialect in Arabic letters, in Latin letters and mixed wi
   assert.strictEqual(C.detectLang('hi, can I book a haircut please'), 'en');
 });
 
+test('Z11 booking a slot that already holds THIS customer\'s own appointment -> ALREADY_BOOKED (nothing new booked); another customer -> CONFLICT; "it is booked" then reaches the customer (live bug 2026-12-01)', async () => {
+  const IGK = 'ig:17841400000000001:5512345678909999';
+  const req = (who, summary) => Object.assign({ start_datetime: '2026-10-06T10:00:00', service_keys: 'blow_dry', summary, notes: 'Instagram - Tel: +33 6 39 98 01 23 | x' }, /^ig:/.test(who) ? { phone_number: '', customer_key: who } : { phone_number: who, customer_key: 'wa:' + who });
+  for (const who of [P1, IGK]) {
+    const env = H.makeEnv({ seed: 44 });
+    const [first, again, other] = (await H.runAll(env, [async () => [
+      await H.callTool(env, 'book', req(who, 'Test Proprietaire - Brushing')),
+      await H.callTool(env, 'book', req(who, 'Test Proprietaire - Blow-dry & styling')), // the AI books again with another title
+      await H.callTool(env, 'book', req('213555000777', 'Someone Else - Brushing')),
+    ]]))[0];
+    assert.ok(/^SUCCESS: Booked/.test(first.result), first.result);
+    assert.ok(/^ALREADY_BOOKED: Nothing new was booked\. This time already holds THIS customer's own appointment "Test Proprietaire - Brushing" at 2026-10-06 10:00-10:30/.test(again.result), who + ': ' + again.result);
+    assert.ok(/^CONFLICT: That time is already booked/.test(other.result), 'another customer: ' + other.result);
+    assert.strictEqual(env.cal.events(H.CFG.CALENDAR_ID).filter((e) => e.status !== 'cancelled' && !/lock/.test(e.id)).length, 1, 'still one appointment');
+  }
+  const ok = "C'est bien noté : votre brushing est réservé pour demain à 10:00.";
+  const steps = [{ action: { tool: 'Book_Appointment' }, observation: 'ALREADY_BOOKED: Nothing new was booked. This time already holds THIS customer\'s own appointment "Test - Brushing" at 2026-10-06 10:00-10:30 (booked earlier).' }];
+  assert.strictEqual((await replyTo('oui, je confirme', ok, steps)).sent, ok, 'the true "it is booked" is not replaced by the fallback');
+});
+
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));
