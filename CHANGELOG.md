@@ -1,5 +1,17 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Check Availability: the customer's own appointment is not "taken" (2026-12-01)
+
+- **Bug (seen live in the owner test on the website demo):** after "booked for Saturday 10:00", the visitor's "yes" got "that time is actually taken". The lookup showed exactly one appointment (theirs). The AI had re-checked availability, and Check reported the customer's own appointment as "another appointment".
+- **Fix (Check Availability, all channels and the website):** the verified caller's own appointments that day are now MARKED (never hidden; the owner rule is the same as Find's):
+  - same start and same length as their own appointment -> `BUSY ... already holds THIS customer's own appointment (ALREADY_BOOKED)`: tell them it is booked, never "taken";
+  - any other overlap with their own appointment (another service or length) -> the normal BUSY verdict plus a note: their own appointment, not another customer; the new length is NOT booked; change it with Reschedule_Appointment.
+  - Another customer's appointment: unchanged (no hint of whose it is).
+- Sanitize AI Output: a "booked" claim with only Check_Availability in the turn passes when that result says ALREADY_BOOKED (it is true); after a plain BUSY it is still refused.
+- The first version also called a different service at the same start "already booked"; tests CH11 and C3 caught it before commit.
+- **Tests:** new Z12 (same slot, longer service at the same start, another customer, the reply passes or is refused). `npm test`: 33 suite runs, 333 default + 296 France, 0 failed.
+- **Rebuilt:** all workflows of both configurations. Deployment: see below once redeployed.
+
 ## Booking: the customer's own appointment is "already booked", not "taken" (2026-12-01)
 
 - **Bug (seen live on the website demo):** after a successful booking, a further "oui, je confirme" made the AI call Book_Appointment again. The engine answered CONFLICT against the customer's OWN appointment, and the AI told the visitor the slot "was just taken". Cause: n8n's memory keeps the chat text, not the tool calls.

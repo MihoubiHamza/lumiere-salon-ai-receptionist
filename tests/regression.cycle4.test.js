@@ -218,4 +218,25 @@ test('Z11 booking a slot that already holds THIS customer\'s own appointment -> 
   assert.strictEqual((await replyTo('oui, je confirme', ok, steps)).sent, ok, 'the true "it is booked" is not replaced by the fallback');
 });
 
+test('Z12 Check_Availability on a time that holds THIS customer\'s own appointment says so (ALREADY_BOOKED), another customer gets the normal BUSY; "you are booked" passes only after the own-appointment result (live bug 2026-12-01)', async () => {
+  const env = H.makeEnv({ seed: 45 });
+  const chk = (who) => ({ requested_date: '2026-10-06', requested_time: '10:00', service_keys: 'blow_dry', phone_number: who, customer_key: 'wa:' + who, exclude_appointment_time: '' });
+  const [booked, mineChk, otherChk] = (await H.runAll(env, [async () => [
+    await H.callTool(env, 'book', { start_datetime: '2026-10-06T10:00:00', service_keys: 'blow_dry', summary: 'Anna Test - Blow-dry', notes: '', phone_number: P1, customer_key: 'wa:' + P1 }),
+    await H.callTool(env, 'check', chk(P1)),
+    await H.callTool(env, 'check', chk('213555000777')),
+  ]]))[0];
+  assert.ok(/^SUCCESS: Booked/.test(booked.result), booked.result);
+  assert.ok(/^BUSY: 10:00-10:30 on 2026-10-06 already holds THIS customer's own appointment 10:00-10:30 \(ALREADY_BOOKED\)\. If they are confirming/.test(mineChk.result), mineChk.result);
+  assert.ok(/^BUSY: .*another appointment 10:00-10:30\)\. Do not offer or confirm this time/.test(otherChk.result) && !/ALREADY_BOOKED|own appointment/.test(otherChk.result), 'no hint about someone else: ' + otherChk.result);
+  // a different length at the same start (a 3-hour balayage over the 30-minute blow-dry) is NOT "already booked"
+  const longer = (await H.runAll(env, [() => H.callTool(env, 'check', Object.assign(chk(P1), { service_keys: 'balayage' }))]))[0];
+  assert.ok(/^BUSY: 10:00-13:00 .*Do not offer or confirm this time/.test(longer.result) && /is THIS customer's own appointment - never say another customer took it/.test(longer.result) && !/ALREADY_BOOKED/.test(longer.result), longer.result);
+  const claim = "You're booked for Tuesday 6 October at 10:00, see you then!";
+  const ownStep = [{ action: { tool: 'Check_Availability' }, observation: mineChk.result }];
+  const otherStep = [{ action: { tool: 'Check_Availability' }, observation: otherChk.result }];
+  assert.strictEqual((await replyTo('yes', claim, ownStep)).sent, claim, 'true claim after the own-appointment result');
+  assert.notStrictEqual((await replyTo('yes', claim, otherStep)).sent, claim, 'still refused after a plain BUSY');
+});
+
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));

@@ -357,9 +357,13 @@ const idn = exT ? E.identity(trig) : null;
 const own = exT && idn && !idn.error ? $input.all().map((e) => e.json).filter((ev) => ev && ev.id && ev.status !== 'cancelled' && ev.start && ev.start.dateTime &&
   E.ymd(Date.parse(ev.start.dateTime)) === v.dateOnly && E.hm(Date.parse(ev.start.dateTime)) === exT.text && E.phoneMatches(ev, idn)).map((ev) => ev.id) : [];
 const ownNote = exT ? (own.length ? ' (The customer\\'s own current appointment at ' + exT.text + ' is not counted as busy here.)' : ' (No appointment of this customer at ' + exT.text + ' on ' + v.dateOnly + ' - nothing was left out.)') : '';
+// The verified caller's own appointments that day are MARKED (never hidden): a time that is busy because of
+// their own booking must not be reported as "taken" (seen live 2026-12-01 after a booking was confirmed).
+const idnAny = idn || E.identity(trig);
+const mine = idnAny && !idnAny.error ? $input.all().map((e) => e.json).filter((ev) => ev && ev.id && ev.status !== 'cancelled' && E.phoneMatches(ev, idnAny)).map((ev) => ev.id) : [];
 const busy = $input.all().map((e) => e.json)
   .filter((ev) => ev && ev.status !== 'cancelled' && ev.start && ev.start.dateTime && own.indexOf(ev.id) < 0)
-  .map((ev) => { const s = Date.parse(ev.start.dateTime); const e = ev.end && ev.end.dateTime ? Date.parse(ev.end.dateTime) : s + CFG.APPT_DEFAULT_MIN * 60000; return { s, e }; })
+  .map((ev) => { const s = Date.parse(ev.start.dateTime); const e = ev.end && ev.end.dateTime ? Date.parse(ev.end.dateTime) : s + CFG.APPT_DEFAULT_MIN * 60000; return { s, e, mine: mine.indexOf(ev.id) >= 0 }; })
   .sort((a, b) => a.s - b.s);
 // Other customers' names/services are deliberately never returned (privacy).
 const periods = busy.map((b) => E.hm(b.s) + '-' + E.hm(b.e)).join(', ');
@@ -405,7 +409,10 @@ if (sv && sv.error) {
     result = 'PAST_TIME: ' + v.requestedTime + ' on ' + v.dateOnly + ' has already passed. Ask the customer for a later time - never offer or confirm this time.';
   } else {
     const c = busy.find((b) => b.s < reqEnd && b.e > reqStart);
-    if (c) result = 'BUSY: ' + v.requestedTime + '-' + E.hm(reqEnd) + ' on ' + v.dateOnly + ' is not free for the whole ' + dur + '-minute appointment (' + sv.label + '; another appointment ' + E.hm(c.s) + '-' + E.hm(c.e) + '). Do not offer or confirm this time to the customer - tell them plainly it is taken and ask for a different time.' + (busy.length > 1 ? ' Other busy periods that day: ' + periods + '.' : '');
+    // Same start and same length as their own appointment = the booking they already have; any other overlap
+    // with their own appointment keeps the normal BUSY verdict, with a note (another service or length is NOT booked).
+    if (c && c.mine && c.s === reqStart && c.e === reqEnd) result = 'BUSY: ' + v.requestedTime + '-' + E.hm(reqEnd) + ' on ' + v.dateOnly + ' already holds THIS customer\\'s own appointment ' + E.hm(c.s) + '-' + E.hm(c.e) + ' (ALREADY_BOOKED). If they are confirming or repeating the booking already made, tell them it IS booked - never say the time was taken. Only if they want ANOTHER appointment at this time, ask for a different time.';
+    else if (c) result = 'BUSY: ' + v.requestedTime + '-' + E.hm(reqEnd) + ' on ' + v.dateOnly + ' is not free for the whole ' + dur + '-minute appointment (' + sv.label + '; another appointment ' + E.hm(c.s) + '-' + E.hm(c.e) + '). Do not offer or confirm this time to the customer - tell them plainly it is taken and ask for a different time.' + (c.mine ? ' (That busy period ' + E.hm(c.s) + '-' + E.hm(c.e) + ' is THIS customer\\'s own appointment - never say another customer took it. To change its time or services, use Reschedule_Appointment; this new length is NOT booked.)' : '') + (busy.length > 1 ? ' Other busy periods that day: ' + periods + '.' : '');
     else result = 'FREE: ' + v.requestedTime + '-' + E.hm(reqEnd) + ' on ' + v.dateOnly + ' is available for the whole ' + dur + '-minute appointment - no conflicting appointment. You may offer/confirm this time. ' + sv.text + (busy.length ? ' (Other busy periods that day, not affecting this time: ' + periods + '.)' : '');
   }
 } else {
@@ -801,6 +808,9 @@ function buildMain(wf) {
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '    /دقيقة/,\n', '    /(?<![0-9٠-٩]\\s{0,2})دقيقة/,\n', 'sanitize arabic minute');
   // "It is booked" is true when Book answered ALREADY_BOOKED (the customer's own appointment holds that time).
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, 'if (!obs.some(o => /SUCCESS/.test(o)))', 'if (!obs.some(o => /SUCCESS|ALREADY_BOOKED/.test(o)))', 'sanitize already booked');
+  // ...also when only Check_Availability ran and said the time holds the customer's own appointment.
+  sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, 'if (check.patterns.some(p => p.test(rawOutput)) && !calledTools.has(check.tool)) {',
+    "if (check.patterns.some(p => p.test(rawOutput)) && !calledTools.has(check.tool) && !(check.tool === 'Book_Appointment' && steps.some((s) => /ALREADY_BOOKED/.test(typeof s.observation === 'string' ? s.observation : JSON.stringify(s.observation || ''))))) {", 'sanitize own appointment');
   // Booking claims in Maghrebi Arabic (live test 2026-12-01: "هاني حجزت ليك الموعد" with no Book call).
   // Only "I booked it FOR YOU" forms: a bare "حجزت" can also mean "you booked".
   const BOOK_CLAIM = "{ tool: 'Book_Appointment', patterns: [/تم حجز/, /حجزنا/,";
