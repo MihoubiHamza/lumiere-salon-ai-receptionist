@@ -1,5 +1,12 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Live verification with Google Calendar; outage from CLI publishing (2026-12-02)
+
+- **Outage (caused by the deployment method):** the website demo answered "Internal Server Error" (n8n: webhook `POST lumiere-website-demo` "not registered"). `n8n publish:workflow` only writes the database; the running server keeps its old registration for a while and then drops it. The earlier entries saying "no restart was needed" were wrong. Fixed by restarting n8n (`docker restart n8n-setup-n8n-1`, owner approved; ~10 s; every workflow on the instance re-activated, 0 activation errors). Only the 4 test messages hit the outage that the logs show.
+- **Rule for every future deployment:** import -> publish -> **restart n8n** (or publish in the n8n editor, which needs no restart) -> test.
+- **Verified in the real Google Calendar "Lumière Demo"** (read through the owner's Google Calendar connector): a winter booking (3 Dec 11:00) and a summer booking (1 June 2027 14:00) written with `timeZone: Europe/Paris`; the summer one starts at 12:00 UTC = 14:00 CEST, so the Paris zone (not Algiers) is used. One event per booking (an extra "oui" created no duplicate). A move updated the same event to 15:00. Both cancellations removed the events; no test event is left in the calendar.
+- The calendar's own display zone is still Africa/Algiers, so Google shows summer Paris times one hour earlier. Display only; setting the calendar to Europe/Paris is a manual step for the owner.
+
 ## Lookup covers 365 days; "I don't understand French" gets Modern Standard Arabic (2026-12-01)
 
 Found while trying to break the live demo as a salon owner (fake names, all test bookings cancelled).
