@@ -15,7 +15,7 @@ Nothing in this project contacts Google, Meta or n8n. You do every step below yo
 | Workflow IDs | their IDs | `lum…`, `lumWebDemo…` | `lumiere.config.js` |
 | Webhook paths | their paths | `lumiere-messenger`, `lumiere-instagram`, `lumiere-website-demo` | `lumiere.config.js` |
 | Calendar lock objects | their lock ids | `lumierelock…`, `lumdemolock…` | engine config (generated) |
-| Timezone | — | `TIMEZONE` (fixed offset only; the build refuses DST zones) | `lumiere.config.js` |
+| Timezone | — | `TIMEZONE` (an IANA zone name; daylight saving time is supported) | `lumiere.config.js` (or a build profile) |
 
 `tests/isolation.test.js` (10 tests) and `tools/preflight.js` fail if any Lumière file contains another bot's ID, calendar, sheet, credential (except the account-level ones listed in `SHARED_CREDENTIALS`), webhook, lock ID, `CLINIC_*` variable or notification number. They read the other bots' folders next to this project **read-only**. Those bots' identifiers and folder names come from the git-ignored `tests/lib/clinic-fingerprints.local.json`; without it, the checks run on the generic rules and the salon's own resources.
 
@@ -59,7 +59,7 @@ websiteDemo: {
 }
 ```
 
-`TIMEZONE`/`TZ_OFFSET_MIN` must be a zone **without daylight saving time** (the engine uses a fixed offset; the build refuses DST zones such as `Europe/Madrid`). Leave the credential names and workflow IDs as they are unless you have a reason to change them.
+`TIMEZONE` must be an IANA zone name (for example `Africa/Algiers` or `Europe/London`); daylight saving time is handled by the engine. The old `TZ_OFFSET_MIN` setting is gone and the build refuses it. Set both Google Calendars to the same time zone in their settings, so staff see the same times as the bot. Leave the credential names and workflow IDs as they are unless you have a reason to change them.
 
 Then rebuild and check:
 
@@ -162,7 +162,7 @@ Run `node tools/preflight.js` first: it ticks the offline items and exits with a
 - [ ] `websiteDemo.CALENDAR_ID` = the new `Lumière Demo` calendar, different from the salon calendar
 - [ ] `websiteDemo.PUBLIC_WEBHOOK_URL` = `https://<n8n>/webhook/lumiere-website-demo`; `ALLOWED_ORIGINS` = the website's origin
 - [ ] Builds re-run after editing; `node tools/preflight.js` says "Offline checks passed"
-- [ ] `cd tests; npm test` → ALL SUITES PASSED (291 tests)
+- [ ] `cd tests; npm test` → ALL SUITES PASSED (33 suite runs: 321 tests on the default configuration, 285 on the UK profile)
 
 **Google (manual)**
 - [ ] Both calendars exist, and the n8n Google accounts can **make changes to events** on them

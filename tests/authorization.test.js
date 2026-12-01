@@ -23,7 +23,7 @@ const IGA = '17841400000000001', IGB = '17841499999999999', PAGE = '102030405060
 const SID = '5512345678901234', SID2 = '5598765432109876';
 const IG = (sid, acct) => 'ig:' + (acct || IGA) + ':' + sid;
 const FB = (sid) => 'fb:' + PAGE + ':' + sid;
-const readWf = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const readWf = (f) => JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
 
 function seed(env, id, owner, time, summary, notes) {
   const s = Date.parse(DAY + 'T' + time + ':00+01:00');

@@ -114,10 +114,24 @@ function createConfirm() {
     ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
   };
   const L = (lang) => (DAYS[lang] ? lang : 'en');
-  function when(ms, lang, offsetMin) {
-    const d = new Date(Number(ms) + Number(offsetMin || 0) * 60000);
-    const l = L(lang); const p = (n) => String(n).padStart(2, '0');
-    const day = DAYS[l][d.getUTCDay()], date = d.getUTCDate(), mon = MONTHS[l][d.getUTCMonth()], t = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  // Z = createZone(salon timezone, DateTime) (engine/zone.js): the wall clock in the salon's
+  // time zone at that very moment (GMT or BST in London). Without it no date is ever written
+  // (fail closed: the calling node stops and the customer gets the usual fallback reply).
+  function zp(ms, Z) {
+    if (!Z || Z.ok !== true || typeof Z.parts !== 'function') throw new Error('confirm: the salon time zone is not available');
+    return Z.parts(Number(ms));
+  }
+  // English: 12-hour clock ("3pm", "3:30pm", "12pm" = noon, "12am" = midnight).
+  // French, Spanish and Arabic: 24-hour clock ("15:00").
+  function clock(p, lang) {
+    const p2 = (n) => String(n).padStart(2, '0');
+    if (L(lang) !== 'en') return p2(p.h) + ':' + p2(p.mi);
+    return (p.h % 12 || 12) + (p.mi ? ':' + p2(p.mi) : '') + (p.h < 12 ? 'am' : 'pm');
+  }
+  function when(ms, lang, Z) {
+    const d = zp(ms, Z);
+    const l = L(lang);
+    const day = DAYS[l][d.wd], date = d.d, mon = MONTHS[l][d.mo - 1], t = clock(d, l);
     if (l === 'en') return day + ' ' + date + ' ' + mon + ' at ' + t;
     if (l === 'fr') return day + ' ' + date + ' ' + mon + ' à ' + t;
     if (l === 'es') return day + ' ' + date + ' de ' + mon + ' a las ' + t;
@@ -140,7 +154,7 @@ function createConfirm() {
       expired: (act) => 'That confirmation request has expired, so nothing was changed. If you still want to ' + (act === 'cancel' ? 'cancel' : 'move') + ' your appointment, just tell me again.',
       invalid: (why) => 'I could not complete that change, so nothing was changed (' + why + '). Please tell me again what you would like to do.',
       unknown: 'Sorry, I could not confirm the result of that change. Please ask me "When is my appointment?" in a moment, or contact the salon.',
-      alreadyCancel: (w, a) => 'That is already done: your appointment ' + w + ' on ' + a + ' was cancelled. Nothing else was changed. Would you like to book another time?',
+      alreadyCancel: (w, a) => 'That is already done: your appointment ' + w + ' on ' + a + ' was cancelled. Nothing else was changed.',
       alreadyMove: (w, a, b) => 'That is already done: your appointment ' + w + ' is on ' + b + ' (moved from ' + a + '). Nothing else was changed.',
       askChange: (w, a, b, n, m, e) => 'Just to confirm: do you want to change your appointment ' + w + ' on ' + a + ' to: ' + n + ' - ' + m + ' minutes in total, on ' + b + ' (until ' + e + ')? Please reply Yes or No.',
       doneChange: (w, a, b, n, m, e) => 'Done: your appointment is now ' + n + ' on ' + b + ' (until ' + e + '), instead of ' + w + ' on ' + a + '. See you then!',
@@ -159,7 +173,7 @@ function createConfirm() {
       expired: (act) => 'Cette demande de confirmation a expiré, rien n\'a changé. Si vous souhaitez toujours ' + (act === 'cancel' ? 'annuler' : 'déplacer') + ' votre rendez-vous, redites-le-moi.',
       invalid: (why) => 'Je n\'ai pas pu effectuer ce changement, rien n\'a changé (' + why + '). Redites-moi ce que vous souhaitez faire.',
       unknown: 'Désolée, je n\'ai pas pu vérifier le résultat de ce changement. Demandez-moi « Quand est mon rendez-vous ? » dans un instant, ou contactez le salon.',
-      alreadyCancel: (w, a) => 'C\'est déjà fait : votre rendez-vous ' + w + ' du ' + a + ' a été annulé. Rien d\'autre n\'a changé. Souhaitez-vous prendre un autre rendez-vous ?',
+      alreadyCancel: (w, a) => 'C\'est déjà fait : votre rendez-vous ' + w + ' du ' + a + ' a été annulé. Rien d\'autre n\'a changé.',
       alreadyMove: (w, a, b) => 'C\'est déjà fait : votre rendez-vous ' + w + ' est le ' + b + ' (déplacé du ' + a + '). Rien d\'autre n\'a changé.',
       askChange: (w, a, b, n, m, e) => 'Pour confirmer : voulez-vous modifier votre rendez-vous ' + w + ' du ' + a + ' en : ' + n + ' - ' + m + ' minutes au total, le ' + b + ' (jusqu\'à ' + e + ') ? Répondez Oui ou Non.',
       doneChange: (w, a, b, n, m, e) => 'C\'est fait : votre rendez-vous est maintenant ' + n + ' le ' + b + ' (jusqu\'à ' + e + '), au lieu de ' + w + ' du ' + a + '. À bientôt !',
@@ -178,7 +192,7 @@ function createConfirm() {
       expired: (act) => 'Esta solicitud de confirmación ha caducado, así que no se ha tocado nada. Si aún quieres ' + (act === 'cancel' ? 'cancelar' : 'mover') + ' tu cita, dímelo de nuevo.',
       invalid: (why) => 'No he podido hacer ese cambio, así que no se ha tocado nada (' + why + '). Dime de nuevo qué quieres hacer.',
       unknown: 'Perdona, no he podido comprobar el resultado de ese cambio. Pregúntame «¿Cuándo es mi cita?» en un momento, o contacta con el salón.',
-      alreadyCancel: (w, a) => 'Ya está hecho: tu cita ' + w + ' del ' + a + ' fue cancelada. No se ha cambiado nada más. ¿Quieres reservar otra hora?',
+      alreadyCancel: (w, a) => 'Ya está hecho: tu cita ' + w + ' del ' + a + ' fue cancelada. No se ha cambiado nada más.',
       alreadyMove: (w, a, b) => 'Ya está hecho: tu cita ' + w + ' es el ' + b + ' (movida desde el ' + a + '). No se ha cambiado nada más.',
       askChange: (w, a, b, n, m, e) => 'Para confirmar: ¿quieres cambiar tu cita ' + w + ' del ' + a + ' a: ' + n + ' - ' + m + ' minutos en total, el ' + b + ' (hasta las ' + e + ')? Responde Sí o No.',
       doneChange: (w, a, b, n, m, e) => 'Hecho: tu cita es ahora ' + n + ' el ' + b + ' (hasta las ' + e + '), en lugar de ' + w + ' del ' + a + '. ¡Hasta pronto!',
@@ -197,7 +211,7 @@ function createConfirm() {
       expired: (act) => 'انتهت صلاحية طلب التأكيد، لذلك لم يتغير شيء. إذا كنت لا تزال تريد ' + (act === 'cancel' ? 'إلغاء' : 'نقل') + ' موعدك، أخبرني مرة أخرى.',
       invalid: (why) => 'لم أتمكن من إجراء هذا التغيير، لذلك لم يتغير شيء (' + why + '). أخبرني مرة أخرى بما تريد.',
       unknown: 'عذرًا، لم أتمكن من التحقق من نتيجة هذا التغيير. اسألني «متى موعدي؟» بعد قليل، أو تواصل مع الصالون.',
-      alreadyCancel: (w, a) => 'تم ذلك بالفعل: أُلغي موعدك ' + w + ' يوم ' + a + '. لم يتغير شيء آخر. هل تريد حجز موعد آخر؟',
+      alreadyCancel: (w, a) => 'تم ذلك بالفعل: أُلغي موعدك ' + w + ' يوم ' + a + '. لم يتغير شيء آخر.',
       alreadyMove: (w, a, b) => 'تم ذلك بالفعل: موعدك ' + w + ' أصبح يوم ' + b + ' (بدلًا من ' + a + '). لم يتغير شيء آخر.',
       askChange: (w, a, b, n, m, e) => 'للتأكيد: هل تريد تغيير موعدك ' + w + ' يوم ' + a + ' إلى: ' + n + ' - ' + m + ' دقيقة في المجموع، يوم ' + b + ' (حتى ' + e + ')؟ يرجى الرد بنعم أو لا.',
       doneChange: (w, a, b, n, m, e) => 'تم: أصبح موعدك ' + n + ' يوم ' + b + ' (حتى ' + e + ')، بدلًا من ' + w + ' يوم ' + a + '. نراك قريبًا!',
@@ -212,29 +226,27 @@ function createConfirm() {
   // services (ol). Their names come from the salon's service catalogue, never from the AI.
   const isChange = (rec) => !!(rec && rec.act === 'reschedule' && rec.nl && typeof rec.nl === 'object' && Number(rec.nm) > 0 && rec.ne);
   const clean = (v) => String(v == null ? '' : v).replace(/[{}"<>]/g, '').trim();
-  function changeArgs(rec, lang, off) {
+  function changeArgs(rec, lang, Z) {
     const l = L(lang);
     const old = rec.ol && typeof rec.ol === 'object' && clean(rec.ol[l] || rec.ol.en) ? '“' + clean(rec.ol[l] || rec.ol.en) + '”' : what(rec);
-    const e = new Date(Number(rec.ne) + Number(off || 0) * 60000);
-    const p = (n) => String(n).padStart(2, '0');
-    return [old, when(rec.os, lang, off), when(rec.ns, lang, off), clean(rec.nl[l] || rec.nl.en), Number(rec.nm), p(e.getUTCHours()) + ':' + p(e.getUTCMinutes())];
+    return [old, when(rec.os, lang, Z), when(rec.ns, lang, Z), clean(rec.nl[l] || rec.nl.en), Number(rec.nm), clock(zp(rec.ne, Z), l)];
   }
-  function ask(rec, lang, off) {
+  function ask(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.askCancel(what(rec), when(rec.os, lang, off));
-    return isChange(rec) ? t.askChange.apply(null, changeArgs(rec, lang, off)) : t.askMove(what(rec), when(rec.os, lang, off), when(rec.ns, lang, off));
+    if (rec.act === 'cancel') return t.askCancel(what(rec), when(rec.os, lang, Z));
+    return isChange(rec) ? t.askChange.apply(null, changeArgs(rec, lang, Z)) : t.askMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // Result text of a change the server just completed.
-  function done(rec, lang, off) {
+  function done(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.doneCancel(what(rec), when(rec.os, lang, off));
-    return isChange(rec) ? t.doneChange.apply(null, changeArgs(rec, lang, off)) : t.doneMove(what(rec), when(rec.os, lang, off), when(rec.ns, lang, off));
+    if (rec.act === 'cancel') return t.doneCancel(what(rec), when(rec.os, lang, Z));
+    return isChange(rec) ? t.doneChange.apply(null, changeArgs(rec, lang, Z)) : t.doneMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // "Already done" text, rendered ONLY from the server's structured record of a completed change.
-  function already(rec, lang, off) {
+  function already(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.alreadyCancel(what(rec), when(rec.os, lang, off));
-    return isChange(rec) ? t.alreadyChange.apply(null, changeArgs(rec, lang, off)) : t.alreadyMove(what(rec), when(rec.os, lang, off), when(rec.ns, lang, off));
+    if (rec.act === 'cancel') return t.alreadyCancel(what(rec), when(rec.os, lang, Z));
+    return isChange(rec) ? t.alreadyChange.apply(null, changeArgs(rec, lang, Z)) : t.alreadyMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // Yes/No buttons: "change" for a service change, otherwise per action.
   const chipKey = (rec) => (isChange(rec) ? 'change' : rec.act);
@@ -250,6 +262,6 @@ function createConfirm() {
   // The part of a pending record that may leave the lock object (no identity key).
   const pub = (rec) => (rec ? Object.assign({ id: rec.id, act: rec.act, ev: rec.ev, os: rec.os, oe: rec.oe, ns: rec.ns || null, ne: rec.ne || null, sum: rec.sum || '', svc: rec.svc || '', at: rec.at, exp: rec.exp },
     isChange(rec) ? { nl: rec.nl, nm: rec.nm, ol: rec.ol || null } : {}) : null);
-  return { classify, normalize, detectLang, when, what, texts, ask, done, already, isChange, chipKey, mark, unmark, pub };
+  return { classify, normalize, detectLang, when, clock, what, texts, ask, done, already, isChange, chipKey, mark, unmark, pub };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { createConfirm };

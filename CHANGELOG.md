@@ -1,5 +1,66 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Live-model conversation tests and fixes (2026-12-01)
+
+Yasmine had only been tested with a scripted AI. This time the real workflow JSON of all four channels ran in the emulator with the AI Agent replaced by real OpenRouter calls, against the fake calendar, with a cheap model playing the customer (typos, SMS spelling, Darija in Latin letters, Arabic digits, voice transcripts). 32 scenarios, then the failing ones again after the fixes. Cost: $0.94 of a $1-capped test key. Nothing live was touched. The bench is throwaway tooling in the session scratchpad, not in the repo.
+
+- **The production model is gone:** OpenRouter answers `google/gemini-2.5-flash is no longer available ... no provider serves this model anymore`. Until the workflows are re-imported, every live AI call fails and customers get the "technical problem" reply.
+  - New `CHAT_MODEL` setting in `lumiere.config.js`, written into every AI Agent model node by the build (all four channels). Set to `google/gemini-3.1-flash-lite`.
+  - Compared on the same scenarios: Gemini 3.1 Flash Lite (about $0.012 per conversation, clean tool use), Gemini 3.5 Flash Lite (similar, more expensive), Claude Haiku 5.5 (about 4x the cost here, and it repeatedly re-checked its own booking, read it as "taken", told the customer nothing was booked and booked again: up to 4 appointments for one customer).
+- **Reply language:** English, Darija and even complaint conversations were answered in Spanish or French (the long multilingual prompt's examples). The AI input now ends with a short language reminder (`LANG_NOTE`): reply in the language of the customer's message; Algerian or another Arabic dialect, also in Latin letters, counts as Arabic. After the fix every scenario stayed in the customer's language.
+- **Arabic booking confirmations were thrown away:** the "stalling promise" check in Sanitize AI Output matched the word دقيقة ("minute"), so every Arabic confirmation that gave the length ("30 دقيقة") was replaced by the technical fallback. Customers then asked again and were double-booked, and two fallbacks in a row paused the bot. It now matches دقيقة only when it does not follow a number. Test Z7.
+- **Confirmation loop:** after "yes cancel it sorry" (extra words, correctly not a yes) the AI proposed the same change again, the engine reused the same confirmation id, and the gate's scheduled drop then deleted it: the next plain "yes" was ignored. Confirmation Output now keeps that request pending when the AI re-proposes the very id being dropped. What counts as a yes is unchanged. Test M4.
+- **Instagram / Messenger bookings without a full number:** the AI booked with "0555 12". The engine now refuses an `fb:` / `ig:` booking unless the notes carry `Tel:` with 9 to 15 digits (`PHONE_REQUIRED`, nothing booked); the tool description says so. Test U12.
+- **Whole-day availability checks were rejected:** `requested_time` was described as optional but had no default, so n8n refused every check without a time ("did not match expected schema"). The website demo had already fixed this on its own (2026-11-25); the real workflows now get the same fix.
+- **"No thanks" after a cancellation** got "That is already done ... Would you like to book another time?" The "already done" texts no longer repeat the question (4 languages).
+- **Real-salon knowledge** (new `EVERYDAY SALON SITUATIONS` prompt section, all four channels): "how much?" without a service, "from" prices, services not on the menu, running late, walk-ins, "same as last time", stylist preference, inspiration photos, patch test, big changes, groups, discounts/vouchers/fees/parking only from SALON INFO, short replies to "thanks", re-checking after a pause, service names never shown as [keys] and no unlisted variants, inclusions only from the price list, off-topic requests declined in one line. Facts still come only from SALON INFO.
+- **Website demo, owner questions:** asked by a salon owner, Yasmine invented "the team is automatically notified of all bookings". The demo prompt now has a short list of verified product facts (channels, languages, Google Calendar, confirmations, hand-over, voice, limits) and says to point to the "For salon owners" section for anything else (price, setup, contracts).
+- **Seen and accepted (not changed):** escalations are fine (complaints, health, "a real person"); prompt injection was refused; closed day, after-hours and too-long-before-closing were handled; a French voice note transcribed as Spanish was still understood. Remaining weak points are listed under Known limits in `README.md`.
+- **Rebuilt:** all workflows of both configurations (WhatsApp + 5 tools, Messenger, Instagram, website demo; UK copies under `profiles/uk/`) and the salon sheet.
+- **Tests:** new M4 (confirmation), Z7 (Arabic minute), U12 extended (phone required), web A1 updated (the real workflows now allow whole-day checks). `npm test`: 33 suite runs, 321 tests on the default configuration, 285 on the UK profile. Preflight: "Offline checks passed".
+- **Not done:** nothing committed, imported, published or deployed. The live n8n still points at the withdrawn model until the workflows are re-imported. WhatsApp and Messenger voice notes are still Spanish-only (Cohere).
+
+## M2 / E1: salon time zone with daylight saving time (Europe/London), UK build profile (2026-11-29)
+
+The engine used one fixed offset (UTC+1) for every time, so in a UK winter every booking would have been an hour out. Every time now goes through the salon's IANA zone with Luxon. Nothing was committed, imported, published or deployed; no live n8n, calendar or website was touched.
+
+- **Zone helper** (`engine/zone.js`, `createZone(tz, DateTime)`): copied by the builds into every node that runs the engine or writes a confirmation text, like the engine and the classifier.
+  - It converts a wall-clock time to an instant only when exactly one instant has that time. A time the clocks skip (01:00-01:59 on 28 March 2027) is `nonexistent`, and a repeated one (01:00-01:59 on 25 October 2026) is `ambiguous`. Luxon on its own silently shifts both.
+  - Days run from local midnight to the next local midnight (23, 24 or 25 hours). Closing time is taken on the appointment's own day.
+  - It never uses the n8n instance's or the computer's own time zone, and it only uses Luxon calls that exist since 1.x.
+- **Engine** (`engine/engine.js`): reading and writing times, day windows for Book / Reschedule / Cancel / the confirmed change, all-day closures, closing time and the weekly closed day all use the zone.
+  - Google Calendar writes carry the offset of that moment (`+00:00` in winter, `+01:00` in summer) plus `timeZone`.
+  - Booking or moving to a skipped or repeated time returns `NONEXISTENT_TIME` / `AMBIGUOUS_TIME` with a plain message, before any lock or calendar access.
+  - **Fail closed:** without Luxon, with an invalid zone, or with a zone other than `CFG.TIMEZONE`, Book / Reschedule / Cancel stop before any calendar access (`ERROR`, or `CONFIRMATION_INVALID (no_time_zone)` for a confirmed change). Find and Check Availability answer with an error instead of guessing. The chat queue keeps working.
+  - Stored state (journal, locks, pending confirmations) already held plain timestamps: no migration.
+- **Check Availability** (main and website demo):
+  - "Validate Input" no longer converts the requested time with Luxon (silent shift); the engine converts it in Compute Availability and refuses skipped or repeated times.
+  - Day window, closing time and latest start come from the engine. The website's free start times step by wall-clock time and never include a skipped or repeated time.
+- **Confirmation texts** (`engine/confirm.js`): English uses the 12-hour clock ("10am", "3:30pm", "12pm", "12am"); French, Spanish and Arabic keep 24 hours. Every text takes the zone helper (GMT -> BST moves read back correctly).
+  - The confirmation nodes build it from `SALON_TZ`; the website demo reads its zone from DEMO CONFIG at runtime.
+  - What the engine tells the AI stays `2026-10-06 15:00`.
+- **Configuration and isolation:**
+  - `TZ_OFFSET_MIN` is removed (the build refuses it), and `TIMEZONE` must be an IANA name.
+  - The default configuration stays `Africa/Algiers` and builds into the project folder as before.
+  - New build profile `profiles/uk/profile.js` (`TIMEZONE: 'Europe/London'`), selected with `LUMIERE_PROFILE=uk`. It writes its own copies of all 15 workflows and the salon sheet under `profiles/uk/` and never touches the default files or the website pages.
+  - Each configuration builds and checks (`--check`) on its own. The UK files are identical to the default ones except for the zone name.
+  - The Google Calendar nodes' `timeZone` option and the cleanup note follow the zone.
+- **Build checks** (`assertZoneCode`, in all four builders): every engine and confirmation node must carry and use the zone helper for the salon zone. Fixed-offset leftovers (`TZ_OFFSET_MIN`, `const OFF =`, `+ 86400000` day windows, `requestedStartMs`) fail the build.
+- **Preflight:** scans the active configuration's files and lists setting both Google Calendars to the salon time zone as a manual step.
+- **Rebuilt:** all workflows of both configurations: WhatsApp + 5 tools + error workflow, Messenger, Instagram, website demo; UK copies under `profiles/uk/`.
+- **Tests:**
+  - New `tests/timezone.test.js` (18): the zone helper at both clock changes, 23- and 25-hour days, offsets, opening and closing times on the clock-change Sundays, all-day closures, refusals before calendar access, fail-closed cases, 12-hour / 24-hour texts and GMT <-> BST moves in four languages, independence from the system `TZ`, both builds current and isolated, the build refusing fixed-offset code, and Algiers unchanged around Europe's clock changes.
+  - New `tests/timezone.uk.test.js` (10): the real UK workflows. Bookings either side of both changes; clock-change Sundays with Sunday opening forced (refusals, 3-hour service to closing time, the full 25-hour day); reschedules GMT -> BST and back; cancellation and Find late on the 25-hour day and at the repeated hour; Check Availability; WhatsApp confirmation texts; website free slots.
+  - `run-all.js` also runs the 15 workflow suites on the UK build. `confirmation.test.js` now fails the run when it fails (its exit code was never set).
+  - Updated expectations for 12-hour English texts. Harness, fake calendar and suites read the active configuration's workflows.
+  - `npm test`: 33 suite runs, 319 tests on the default configuration, 283 on the UK profile.
+- **Status:** accepted by the owner for development purposes (2026-11-29). Not committed, imported or deployed.
+- **UK deployment blockers (all must be resolved before any UK deployment):**
+  1. The UK profile still shares the Algerian configuration's workflow IDs, calendar IDs and lock objects. Each profile needs its own before the UK and Algerian profiles can coexist in the same n8n instance; until then, importing one replaces the other.
+  2. Luxon compatibility on the live n8n instance is unverified (a read-only check needs the owner's approval). Without a working Luxon the engine refuses to book, change or cancel.
+  3. The Google Calendars must be set to Europe/London (owner's manual step; preflight lists it).
+  4. E2-E6 are not implemented yet: prompt dates and British phrasing (E2), GBP (E3), UK phone numbers (E4), the fictional Manchester salon (E5) and the website (E6). UK docs (E7) also follow.
+
 ## Confirmation classifier: French answers with "c'est" (2026-11-27)
 
 Found by a local, offline voice test: the shared confirmation classifier read "Oui, c'est d'accord." as `other` (a new request), because the elision splits into the unknown words "c" and "est". The pending confirmation was then dropped, so a French customer had to ask again. It was safe (nothing was changed), but awkward. This affected every channel, typed or spoken.

@@ -17,7 +17,7 @@ const ENV = require(path.join(ROOT, 'lumiere.config.js'));
 const chatLock = require(path.join(ROOT, 'engine', 'engine.js')).createEngine(CFG)._t.chatLockId;
 const LOCKCAL = CFG.LOCK_CALENDAR_ID;
 
-const readWf = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const readWf = (f) => JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
 const IG = readWf(IB.OUT_FILE);
 const MSG = readWf(MB.OUT_FILE);
 const WA = H.wf('main');
@@ -225,14 +225,14 @@ async function postWith(e, wf, events, o) {
 test('IG1 Instagram JSON is exactly what tools/build-instagram.js produces (idempotent)', () => {
   const a = JSON.stringify(IB.build(), null, 2) + '\n';
   assert.strictEqual(a, JSON.stringify(IB.build(), null, 2) + '\n', 'build is not deterministic');
-  assert.strictEqual(a, fs.readFileSync(path.join(ROOT, IB.OUT_FILE), 'utf8'), 'Instagram workflow is stale - run node tools/build-instagram.js');
+  assert.strictEqual(a, fs.readFileSync(path.join(H.OUT_ROOT, IB.OUT_FILE), 'utf8'), 'Instagram workflow is stale - run node tools/build-instagram.js');
 });
 
 test('IG2 building Instagram never changes other files; own id, webhook path and webhook ids; Messenger webhook untouched', () => {
   const files = Object.values(WB.FILES).concat([WB.ERROR_WORKFLOW_FILE, MB.OUT_FILE]);
-  const before = files.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const before = files.map((f) => fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
   IB.build();
-  files.forEach((f, i) => assert.strictEqual(fs.readFileSync(path.join(ROOT, f), 'utf8'), before[i], f + ' was modified'));
+  files.forEach((f, i) => assert.strictEqual(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'), before[i], f + ' was modified'));
   assert.strictEqual(IG.id, ENV.workflows.instagram);
   const ids = files.map((f) => readWf(f).id);
   assert.ok(ids.indexOf(IG.id) < 0, 'Instagram workflow id must be new (import would overwrite)');
@@ -689,7 +689,7 @@ test('I14 confirmation gate on Instagram: server question, typed yes cancels wit
   await all(e, [() => post(e, [ev(e, A, { text: 'Please cancel my appointment on Tuesday at 10:00' })])]);
   assert.strictEqual(state(), 'kept');
   const ask = igTo(e, A).slice(-1)[0].text;
-  assert.ok(/Just to confirm: do you want to cancel your appointment “Lina - Manicure” on Tuesday 6 October at 10:00\? Please reply Yes or No\.$/.test(ask), ask);
+  assert.ok(/Just to confirm: do you want to cancel your appointment “Lina - Manicure” on Tuesday 6 October at 10am\? Please reply Yes or No\.$/.test(ask), ask);
   const aiCalls = e.rec.ai.length;
   e.ai.behave = () => ({ output: REPLY });
   // B (another Instagram customer) and a WhatsApp number with the same digits say yes: nothing happens.

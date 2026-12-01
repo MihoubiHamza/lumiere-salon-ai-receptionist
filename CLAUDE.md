@@ -8,7 +8,8 @@ Yasmine is an n8n + Google Calendar AI receptionist for a fictional salon. She w
   - `Lumiere WhatsApp AI Agent (Cohere Transcribe).json` is the source of the prompt and logic.
   - The 5 `… - Deterministic (Lumiere).json` tool workflows.
   - `engine/engine.js` (booking + concurrency).
-  - `engine/confirm.js` (yes/no classifier, language detector).
+  - `engine/confirm.js` (yes/no classifier, language detector, confirmation texts: 12-hour English, 24-hour fr/es/ar).
+  - `engine/zone.js` (salon time zone helper: IANA zone via Luxon; refuses times the clocks skip or repeat).
   - `engine/config.js`, `salon-info.js`, `lumiere.config.js` (IDs, credentials, webhook paths).
 - **Generated, never hand-edited:**
   - Messenger (`tools/build-messenger.js`, from WhatsApp).
@@ -25,7 +26,8 @@ node tools/build-workflows.js; node tools/build-messenger.js; node tools/build-i
 ```
 
 - The four workflow builders accept `--check` (`build-salon-sheet.js` does not), which verifies the committed JSON is up to date without writing anything.
-- `cd tests; npm test; cd ..` runs all suites (currently 16 suites, 291 tests). The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
+- `cd tests; npm test; cd ..` runs all suites: 18 on the default configuration (321 tests), then the 15 workflow suites again on the UK profile (285 tests) - 33 suite runs. The tests run the real workflow JSON in an n8n emulator (`tests/lib/runner.js`) with a fake calendar and a scripted AI.
+- **Build profiles:** the default configuration (`lumiere.config.js`, Africa/Algiers) builds into the project folder. `profiles/uk/profile.js` (Europe/London) builds into `profiles/uk/` with `$env:LUMIERE_PROFILE = 'uk'` before the same build commands (then `Remove-Item Env:LUMIERE_PROFILE`). The UK files must differ from the default only by the zone name; never hand-edit them. Rebuild both after any change.
 - `node website-demo/tests/web-demo.test.js` runs the website demo checks.
 - `node tools/preflight.js` is the offline pre-import check. It must say "Offline checks passed".
 - `node tests/integration/instagram-voice-real.js` is not part of `npm test`.
@@ -54,6 +56,7 @@ When the test count changes, update it in `README.md` and `SETUP.md` (checklist 
   - Check the real format from the magic bytes, 1 KB–10 MB.
   - Transcribe with OpenRouter `openai/whisper-large-v3`, with no `language` field (auto-detect).
   - Every failure gets the 4-language "try again or type" reply through the 24 h window guard.
+- **Time.** Every wall-clock time, day boundary, closing time and calendar offset goes through `createZone` (never a fixed offset, `Date.UTC(...) - offset`, or `+ 24 hours`). A time the clocks skip or repeat is refused (`NONEXISTENT_TIME` / `AMBIGUOUS_TIME`), never shifted. The build (`assertZoneCode`) fails on fixed-offset leftovers; without Luxon or a valid zone nothing is booked, changed or cancelled.
 - All workflows are exported **inactive**.
 
 ## Working agreements

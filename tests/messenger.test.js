@@ -15,7 +15,7 @@ const WB = require(path.join(ROOT, 'tools', 'build-workflows.js'));
 const chatLock = require(path.join(ROOT, 'engine', 'engine.js')).createEngine(CFG)._t.chatLockId;
 const LOCKCAL = CFG.LOCK_CALENDAR_ID;
 
-const readWf = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const readWf = (f) => JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
 const MSG = readWf(MB.OUT_FILE);
 const WA = H.wf('main');
 const GRAPH_SEND = 'https://graph.facebook.com/v25.0/me/messages';
@@ -156,16 +156,16 @@ function* strings(o, p) {
 test('MG1 Messenger JSON is exactly what tools/build-messenger.js produces (idempotent)', () => {
   const a = JSON.stringify(MB.build(), null, 2) + '\n';
   assert.strictEqual(a, JSON.stringify(MB.build(), null, 2) + '\n', 'build is not deterministic');
-  assert.strictEqual(a, fs.readFileSync(path.join(ROOT, MB.OUT_FILE), 'utf8'), 'Messenger workflow is stale - run node tools/build-messenger.js');
+  assert.strictEqual(a, fs.readFileSync(path.join(H.OUT_ROOT, MB.OUT_FILE), 'utf8'), 'Messenger workflow is stale - run node tools/build-messenger.js');
 });
 
 test('MG2 building Messenger never changes WhatsApp files; ids, webhooks and paths never collide', () => {
   const files = Object.values(WB.FILES).concat([WB.ERROR_WORKFLOW_FILE]);
-  const before = files.map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const before = files.map((f) => fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'));
   MB.build();
-  files.forEach((f, i) => assert.strictEqual(fs.readFileSync(path.join(ROOT, f), 'utf8'), before[i], f + ' was modified'));
+  files.forEach((f, i) => assert.strictEqual(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8'), before[i], f + ' was modified'));
   const built = WB.build();
-  for (const k of Object.keys(WB.FILES)) assert.strictEqual(JSON.stringify(built[k], null, 2) + '\n', fs.readFileSync(path.join(ROOT, WB.FILES[k]), 'utf8'), k + ' is not what build-workflows produces');
+  for (const k of Object.keys(WB.FILES)) assert.strictEqual(JSON.stringify(built[k], null, 2) + '\n', fs.readFileSync(path.join(H.OUT_ROOT, WB.FILES[k]), 'utf8'), k + ' is not what build-workflows produces');
   const ids = Object.values(WB.FILES).map((f) => readWf(f).id);
   assert.ok(ids.indexOf(MSG.id) < 0, 'Messenger workflow id must not equal an existing workflow id (import would overwrite it)');
   assert.strictEqual(MSG.active, false, 'import inactive; activate after setup');

@@ -25,7 +25,8 @@ const SHARED_IDS = new Set(SHARED.map((c) => c.id));
 // Every Lumière workflow file, tagged with the environment it belongs to.
 const SALON_FILES = Object.values(WB.OUTPUT_FILES).concat([MB.OUT_FILE, IB.OUT_FILE]).map((f) => ({ file: f, kind: 'salon' }));
 const DEMO_FILES = Object.values(DB.WF).map((w) => ({ file: path.join('website-demo', w.file), kind: 'demo' }));
-const ALL = SALON_FILES.concat(DEMO_FILES).map((x) => Object.assign(x, { text: fs.readFileSync(path.join(ROOT, x.file), 'utf8') }, { wf: JSON.parse(fs.readFileSync(path.join(ROOT, x.file), 'utf8')) }));
+const OUT = WB.OUT_ROOT; // this configuration's generated workflows (default folder, or profiles/<name>/)
+const ALL = SALON_FILES.concat(DEMO_FILES).map((x) => Object.assign(x, { text: fs.readFileSync(path.join(OUT, x.file), 'utf8') }, { wf: JSON.parse(fs.readFileSync(path.join(OUT, x.file), 'utf8')) }));
 const SITE = DB.SITE_FILES.map((f) => ({ file: f, text: fs.readFileSync(path.join(ROOT, 'website-demo', f), 'utf8') }));
 const CONFIG_TEXTS = ['lumiere.config.js', path.join('engine', 'config.js'), path.join('website-demo', 'demo-config.js'), 'salon-info.js'].map((f) => ({ file: f, text: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 const strings = (o, out) => { out = out || []; if (typeof o === 'string') out.push(o); else if (o && typeof o === 'object') for (const v of Object.values(o)) strings(v, out); return out; };
@@ -144,14 +145,16 @@ test('I6 Google resources: one salon sheet (tabs by name), the salon calendar, a
   for (const x of ALL.filter((y) => y.kind === 'salon')) assert.ok(x.text.indexOf(ENV.websiteDemo.CALENDAR_ID) < 0, x.file + ' uses the demo calendar');
 });
 
-test('I7 timezone: every zone in every workflow is the salon TIMEZONE, and DST timezones are refused', () => {
+test('I7 timezone: every zone in every workflow is the salon TIMEZONE (an IANA name; the old fixed offset is refused)', () => {
   const zones = new Set();
   for (const x of ALL) for (const m of x.text.matchAll(/\b(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z_]+(?:\/[A-Za-z_]+)?/g)) zones.add(m[0]);
   assert.deepStrictEqual([...zones], [ENV.TIMEZONE], 'zones found: ' + [...zones].join(', '));
-  WB.checkTimezone(ENV.TIMEZONE, ENV.TZ_OFFSET_MIN);
-  assert.throws(() => WB.checkTimezone('Europe/Madrid', 60), /daylight saving/);
-  assert.throws(() => WB.checkTimezone('Africa/Algiers', 120), /does not match/);
-  assert.throws(() => WB.checkTimezone('Not/AZone', 60), /unknown TIMEZONE/);
+  WB.checkTimezone(ENV.TIMEZONE);
+  WB.checkTimezone('Europe/London'); // daylight saving time is supported (engine/zone.js)
+  assert.throws(() => WB.checkTimezone('Not/AZone'), /unknown TIMEZONE/);
+  for (const bad of ['+01:00', 'UTC+1', '', 60, 'local']) assert.throws(() => WB.checkTimezone(bad), /IANA/);
+  assert.strictEqual(ENV.TZ_OFFSET_MIN, undefined, 'the fixed offset is gone from lumiere.config.js');
+  assert.strictEqual(CFG.TZ_OFFSET_MIN, undefined, 'the fixed offset is gone from engine/config.js');
 });
 
 test('I8 voice notes: one configured language, told to the AI; unsupported model/language combinations are refused', () => {

@@ -24,18 +24,13 @@ const FILES = {
 const ERROR_WORKFLOW_FILE = 'Salon Error Alert (Lumiere).json';
 
 // ------------------------------------------------------------------ salon environment (lumiere.config.js)
-// The engine works with a fixed UTC offset, so a timezone with daylight saving
-// time (or another offset) would silently shift every appointment: refuse it.
-function tzOffsetMin(tz, ms) {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const p = {}; for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
-  return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - ms) / 60000);
-}
-function checkTimezone(tz, offsetMin) {
-  let jan, jul;
-  try { jan = tzOffsetMin(tz, Date.UTC(2026, 0, 15, 12)); jul = tzOffsetMin(tz, Date.UTC(2026, 6, 15, 12)); } catch (e) { throw new Error('build: unknown TIMEZONE ' + tz); }
-  if (jan !== jul) throw new Error('build: TIMEZONE ' + tz + ' has daylight saving time (UTC' + jan / 60 + ' / UTC' + jul / 60 + '); the booking engine only supports fixed-offset timezones');
-  if (jan !== offsetMin) throw new Error('build: TZ_OFFSET_MIN ' + offsetMin + ' does not match TIMEZONE ' + tz + ' (offset ' + jan + ' min)');
+// The salon time zone is an IANA name; the engine converts every time through it with
+// Luxon (engine/zone.js), daylight saving time included. The old fixed offset is gone:
+// a configuration that still sets TZ_OFFSET_MIN is refused, so nothing can fall back to it.
+function checkTimezone(tz) {
+  if (typeof tz !== 'string' || !/^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+$/.test(tz)) throw new Error('build: TIMEZONE must be an IANA time zone name such as Europe/London (got ' + JSON.stringify(tz) + ')');
+  try { new Intl.DateTimeFormat('en-GB', { timeZone: tz }).format(0); } catch (e) { throw new Error('build: unknown TIMEZONE ' + tz); }
+  if (ENV.TZ_OFFSET_MIN != null || CFG.TZ_OFFSET_MIN != null) throw new Error('build: TZ_OFFSET_MIN is no longer supported - remove it; the engine uses the IANA TIMEZONE');
 }
 // Cohere Transcribe needs ONE language per request (no auto-detection).
 const VOICE_MODELS = { 'cohere-transcribe-03-2026': ['en', 'fr', 'es', 'ar'], 'cohere-transcribe-arabic-07-2026': ['ar'] };
@@ -45,7 +40,7 @@ function checkVoice() {
   if (!langs) throw new Error('build: unsupported VOICE_MODEL ' + CFG.VOICE_MODEL + ' (allowed: ' + Object.keys(VOICE_MODELS).join(', ') + ')');
   if (langs.indexOf(CFG.VOICE_LANGUAGE) < 0) throw new Error('build: VOICE_LANGUAGE ' + CFG.VOICE_LANGUAGE + ' is not supported with ' + CFG.VOICE_MODEL + ' (allowed: ' + langs.join(', ') + ')');
 }
-checkTimezone(CFG.TIMEZONE, CFG.TZ_OFFSET_MIN);
+checkTimezone(CFG.TIMEZONE);
 checkVoice();
 const VOICE_NOTE_TEXT = ' (voice note, auto-transcribed as ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + ' - voice notes are ONLY supported in ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + '. It may contain misheard words: interpret charitably from context. If the transcript is garbled, or the customer writes in another language, do not guess: reply in their language that voice notes can only be understood in ' + LANG_NAMES[CFG.VOICE_LANGUAGE] + ' for now and ask them to type their message)';
 
@@ -75,6 +70,18 @@ function applyEnvironment(wf) {
       return s.replace(new RegExp("setZone\\('" + IANA + "'\\)", 'g'), "setZone('" + CFG.TIMEZONE + "')")
         .replace(new RegExp("zone: '" + IANA + "'", 'g'), "zone: '" + CFG.TIMEZONE + "'");
     });
+    setTimeZoneFields(n.parameters);
+  }
+}
+// Google Calendar node option "timeZone" (the zone in which the calendar returns times).
+function setTimeZoneFields(o) {
+  if (Array.isArray(o)) { o.forEach(setTimeZoneFields); return; }
+  if (!o || typeof o !== 'object') return;
+  for (const k of Object.keys(o)) {
+    if (k === 'timeZone' && o[k] && typeof o[k] === 'object' && o[k].__rl && typeof o[k].value === 'string' && new RegExp('^' + IANA + '$').test(o[k].value)) {
+      o[k].value = CFG.TIMEZONE;
+      if ('cachedResultName' in o[k]) o[k].cachedResultName = CFG.TIMEZONE;
+    } else setTimeZoneFields(o[k]);
   }
 }
 
@@ -93,6 +100,17 @@ function confirmSource() {
   if (start < 0 || end < 0) throw new Error('confirm.js layout changed');
   return src.slice(start, end).trimEnd() + '\n';
 }
+// engine/zone.js: the salon time zone helper (Luxon), copied into every node that runs the
+// engine or writes a confirmation text.
+function zoneSource() {
+  const src = fs.readFileSync(path.join(ROOT, 'engine', 'zone.js'), 'utf8');
+  const start = src.indexOf('function createZone(');
+  const end = src.indexOf("\nif (typeof module !== 'undefined'");
+  if (start < 0 || end < 0) throw new Error('zone.js layout changed');
+  return src.slice(start, end).trimEnd() + '\n';
+}
+// The zone helper as the generated glue creates it: the salon zone and n8n's Luxon DateTime.
+const ZONE_OF = (tzExpr) => 'createZone(' + tzExpr + ", typeof DateTime === 'undefined' ? null : DateTime)";
 // VOICE_* settings configure the Cohere node, not the engine.
 const ENGINE_CFG_KEYS = Object.keys(CFG).filter((k) => typeof CFG[k] !== 'object' && !/^VOICE_/.test(k));
 function cfgLiteral() {
@@ -101,7 +119,7 @@ function cfgLiteral() {
   return 'const CFG = ' + JSON.stringify(o, null, 2) + ';\n';
 }
 const BANNER = '// GENERATED by tools/build-workflows.js from engine/engine.js - do not edit here.\n';
-const withEngine = (glue) => BANNER + cfgLiteral() + engineSource() + confirmSource() + '\n// ---- n8n glue ----\n' + glue;
+const withEngine = (glue) => BANNER + cfgLiteral() + engineSource() + confirmSource() + zoneSource() + '\n// ---- n8n glue ----\n' + glue;
 
 function uuid(seed) {
   const h = crypto.createHash('md5').update(seed).digest('hex');
@@ -163,7 +181,7 @@ function replaceOnce(str, from, to, label) {
 
 // ------------------------------------------------------------------ engine nodes
 const GCAL_CRED = { googleCalendarOAuth2Api: CFG.GOOGLE_CALENDAR_CREDENTIAL };
-const DECIDE_GLUE = `const engine = createEngine(CFG, createConfirm());
+const DECIDE_GLUE = `const engine = createEngine(CFG, createConfirm(), ${ZONE_OF('CFG.TIMEZONE')});
 const inp = $input.first().json;
 const now = Date.now();
 const store = $getWorkflowStaticData('global');
@@ -292,7 +310,10 @@ function setCalendar(node) {
 }
 
 // ------------------------------------------------------------------ read-only sub-workflows
-const FIND_GLUE = `const E = createEngine(CFG)._t;
+const FIND_GLUE = `const ENG = createEngine(CFG, null, ${ZONE_OF('CFG.TIMEZONE')});
+// Every date and time shown comes from the salon time zone: without it nothing is shown (fail closed).
+if (!ENG.zoneOk) return [{ json: { status: 'error', matches: [], result: 'ERROR: The salon time zone is not available to the booking system, so no appointment can be shown right now. Never guess a date or time; apologize briefly and call Escalate_to_Staff.' } }];
+const E = ENG._t;
 const t = $('Execute Workflow Trigger').first().json;
 const events = $input.all().map((e) => e.json);
 const idn = E.identity(t);
@@ -319,7 +340,11 @@ if (!matches.length) {
 }
 return [{ json: { status: matches.length ? 'found' : 'not_found', matches, result } }];
 `;
-const CHECK_GLUE = `const E = createEngine(CFG)._t;
+const CHECK_GLUE = `const ENG = createEngine(CFG, null, ${ZONE_OF('CFG.TIMEZONE')});
+// Day boundaries, closing time and the requested time all come from the salon time zone:
+// without it nothing is checked (fail closed).
+if (!ENG.zoneOk) return [{ json: { result: 'ERROR: The salon time zone is not available to the booking system, so availability could not be checked. Never offer or confirm a time; apologize briefly and call Escalate_to_Staff.' } }];
+const E = ENG._t;
 const v = $('Validate Input').first().json;
 const trig = $('Execute Workflow Trigger').first().json;
 const now = Date.now();
@@ -338,15 +363,18 @@ const busy = $input.all().map((e) => e.json)
 // Other customers' names/services are deliberately never returned (privacy).
 const periods = busy.map((b) => E.hm(b.s) + '-' + E.hm(b.e)).join(', ');
 const d = E.parseYmd(v.dateOnly);
-const dayMs = E.localMs(d.y, d.mo, d.d);
-const dayEnd = dayMs + 86400000;
+// The local calendar day [midnight, next midnight): 23, 24 or 25 hours long.
+const dayMs = E.dayStartOf(d);
+const dayEnd = E.dayEndOf(d);
 const toMin = (t) => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]);
+// The requested wall-clock time on that day: exactly one instant, or a clock-change refusal.
+const rq = v.hasRequestedTime ? E.wallMs(d.y, d.mo, d.d, toMin(v.requestedTime) / 60 | 0, toMin(v.requestedTime) % 60) : null;
 // Length of the requested service(s): computed ONLY by the engine from the service catalogue
 // (service_keys) - never a duration or an end time from the AI. Unknown / ambiguous services are refused.
 const svIn = v.serviceKeys == null ? '' : v.serviceKeys;
 const sv = (Array.isArray(svIn) ? svIn.length : String(svIn).trim()) ? E.resolveServices(svIn) : null;
 const dur = sv && !sv.error ? sv.minutes : 0;
-const closeMs = dayMs + toMin(CFG.WORK_END) * 60000;
+const closeMs = E.closeOfDay(d);
 const endNote = dur
   ? ' ' + sv.text + ' Every appointment must end by ' + CFG.WORK_END + ' (for this ' + dur + '-minute appointment the latest start is ' + E.hm(closeMs - dur * 60000) + ').'
   : ' Every appointment must end by ' + CFG.WORK_END + '. To check a specific time, call again with requested_time AND service_keys (the system then checks the whole length of the chosen services).';
@@ -365,8 +393,10 @@ if (sv && sv.error) {
   result = 'OUTSIDE_HOURS: ' + v.requestedTime + ' on ' + v.dateOnly + ' is outside salon opening hours (' + CFG.WORK_START + '-' + CFG.WORK_END + '). Tell the customer plainly and ask for a time within opening hours - never offer or confirm this time.';
 } else if (v.hasRequestedTime && !dur) {
   result = 'SERVICE_REQUIRED: To check a specific time the system needs the service(s), because their total length decides whether the time is free. Nothing was checked. Ask the customer which service(s) they want (or use the ones already chosen), then call Check_Availability again with service_keys.';
+} else if (v.hasRequestedTime && rq.error) {
+  result = E.clockRule(rq.error, v.dateOnly, v.requestedTime, 'checked').message + ' Never offer or confirm this time.';
 } else if (v.hasRequestedTime) {
-  const reqStart = v.requestedStartMs, reqEnd = reqStart + dur * 60000;
+  const reqStart = rq.ms, reqEnd = reqStart + dur * 60000;
   const m = toMin(v.requestedTime);
   if (reqEnd > closeMs) {
     result = 'OUTSIDE_HOURS: a ' + dur + '-minute appointment (' + sv.label + ') starting at ' + v.requestedTime + ' on ' + v.dateOnly + ' would end at ' + E.hm(reqEnd) + ', after the salon closes (' + CFG.WORK_END + '). The latest start for these services is ' + E.hm(closeMs - dur * 60000) + '. Tell the customer plainly and offer an earlier time - never offer or confirm this time.';
@@ -429,9 +459,10 @@ const EXCLUDE_OWN_EXPR = "={{ $fromAI('exclude_appointment_time', 'Only when che
 const CHECK_OWN_TEXT = ' When the customer changes the services or time of their OWN existing appointment on the same date, pass exclude_appointment_time = its current start time, so their own appointment is not counted as busy (only this customer\'s own appointment can be left out).';
 const CONFIRM_INPUTS = ['confirm_id', 'confirm_message', 'confirm_msg_id', 'confirm_event_id', 'confirm_new_start', 'confirm_via', 'chat_msg_id'];
 const CBANNER = '// GENERATED by tools/build-workflows.js from engine/confirm.js - do not edit here.\n';
-const GATE_CODE = () => CBANNER + confirmSource() + `
+const GATE_CODE = () => CBANNER + confirmSource() + zoneSource() + `
 const C = createConfirm();
-const OFF = ${CFG.TZ_OFFSET_MIN};
+const SALON_TZ = ${JSON.stringify(CFG.TIMEZONE)}; // the salon time zone (the website demo reads it from DEMO CONFIG)
+const Z = ${ZONE_OF('SALON_TZ')};
 const d = $('Dedup & Filter Prep').first().json;
 const lk = $('Chat Lock Acquired').first().json;
 const userText = String($json.userText == null ? '' : $json.userText);
@@ -452,7 +483,7 @@ const recent = la && la.res === 'SUCCESS' && (la.act === 'cancel' || la.act === 
 if (!p && recent && C.classify(userText) === 'yes') {
   // A duplicate or late "yes" for a change that is already done: answered by the server from the
   // record. Nothing is executed (no pending request exists; the used id can never run again).
-  route = 'reply'; reply = C.already(recent, lang, OFF); ui = { type: 'done', act: recent.act };
+  route = 'reply'; reply = C.already(recent, lang, Z); ui = { type: 'done', act: recent.act };
 } else if (p) {
   const verdict = C.classify(userText); // the customer's own words, never the AI
   const what = (p.act === 'cancel' ? 'cancelling' : C.isChange(p) ? 'changing the services of' : 'moving') + ' "' + (p.sum || 'the appointment') + '"';
@@ -462,16 +493,16 @@ if (!p && recent && C.classify(userText) === 'yes') {
     else aiNote = 'An earlier request to confirm ' + what + ' expired, so NOTHING was changed.';
   } else if (verdict === 'yes' && viaVoice) {
     // A transcription is not the customer's own typed words: it never authorizes a change.
-    route = 'reply'; reply = T.voiceOnly + '\\n' + C.ask(p, lang, OFF); ui = { type: 'ask', act: p.act, ck: C.chipKey(p) };
+    route = 'reply'; reply = T.voiceOnly + '\\n' + C.ask(p, lang, Z); ui = { type: 'ask', act: p.act, ck: C.chipKey(p) };
     note = 'a voice message said yes to ' + what + ' - not accepted, asked the customer to type Yes or No';
   } else if (verdict === 'yes') {
     route = p.act; // 'cancel' | 'reschedule'
     exec = { confirm_id: p.id, confirm_message: userText, confirm_msg_id: String(d.messageId || ''), confirm_event_id: p.ev, confirm_new_start: p.act === 'reschedule' ? String(p.ns) : '' };
   } else if (verdict === 'no') {
-    route = 'reply'; pcClear = p.id; reply = T.kept(C.what(p), C.when(p.os, lang, OFF)); ui = { type: 'kept', act: p.act };
+    route = 'reply'; pcClear = p.id; reply = T.kept(C.what(p), C.when(p.os, lang, Z)); ui = { type: 'kept', act: p.act };
     note = 'the customer said no to ' + what + ' - nothing changed';
   } else if (verdict === 'unclear') {
-    route = 'reply'; reply = T.unclear + '\\n' + C.ask(p, lang, OFF); ui = { type: 'ask', act: p.act, ck: C.chipKey(p) };
+    route = 'reply'; reply = T.unclear + '\\n' + C.ask(p, lang, Z); ui = { type: 'ask', act: p.act, ck: C.chipKey(p) };
   } else {
     pcClear = p.id; note = 'the customer did not answer the request to confirm ' + what + ' - dropped, nothing changed';
     aiNote = 'The customer did not answer the pending request to confirm ' + what + ', so it was dropped and NOTHING was changed. If they still want it, call the tool again.';
@@ -483,9 +514,10 @@ if (log.length) lines.push('[System log - authoritative, newer than your memory:
 if (aiNote) lines.push('[System note: ' + aiNote + ']');
 return [{ json: { userText, route, reply, pcClear, note, lang, detectedLang: detected, exec, ui, pending: p ? C.pub(p) : null, recent, aiNote: lines.join('\\n') } }];
 `;
-const OUTPUT_CODE = () => CBANNER + confirmSource() + `
+const OUTPUT_CODE = () => CBANNER + confirmSource() + zoneSource() + `
 const C = createConfirm();
-const OFF = ${CFG.TZ_OFFSET_MIN};
+const SALON_TZ = ${JSON.stringify(CFG.TIMEZONE)}; // the salon time zone (the website demo reads it from DEMO CONFIG)
+const Z = ${ZONE_OF('SALON_TZ')};
 const g = $('Confirmation Gate').first().json;
 const j = $input.first().json || {};
 const lang = g.lang || 'en';
@@ -505,14 +537,17 @@ if (g.route === 'ai') {
     const o = typeof s.observation === 'string' ? s.observation : JSON.stringify(s.observation || '');
     if (/CONFIRMATION_REQUIRED/.test(o)) { const m = C.unmark(o); if (m && m.id) prop = m; }
   }
-  if (prop) { output = C.ask(prop, lang, OFF); ui = { type: 'ask', act: prop.act, ck: C.chipKey(prop) }; serverText = true; }
+  if (prop) { output = C.ask(prop, lang, Z); ui = { type: 'ask', act: prop.act, ck: C.chipKey(prop) }; serverText = true; }
+  // The AI asked again for the very request the gate was dropping (e.g. "yes cancel it sorry" was not
+  // a clear yes): the engine kept the same record and id, so it must stay pending for the next answer.
+  if (prop && pcClear && prop.id === pcClear) { pcClear = ''; note = ''; }
 } else if (g.route === 'cancel' || g.route === 'reschedule') {
   const r = String((j && j.result) == null ? '' : j.result);
   const p = g.pending || {}; const act = g.route;
   const what = '"' + (p.sum || 'the appointment') + '"';
   pcClear = p.id || pcClear; // already used up by the execute call; clearing again is harmless
   if (/^SUCCESS/.test(r)) {
-    output = C.done(p, lang, OFF);
+    output = C.done(p, lang, Z);
     steps = [{ action: { tool: act === 'cancel' ? 'Cancel_Appointment' : 'Reschedule_Appointment' }, observation: r }]; // the tool really ran and returned SUCCESS
     ui = { type: 'done', act };
     note = 'the customer confirmed and the system ' + (act === 'cancel' ? 'CANCELLED ' + what : C.isChange(p) ? 'CHANGED ' + what + ' to ' + p.nl.en + ' (' + p.nm + ' minutes, at the confirmed time)' : 'MOVED ' + what + ' to the new time') + ' - this is done';
@@ -532,7 +567,7 @@ if (ui) ui.chips = ui.type === 'ask' ? T.chips[ui.ck || ui.act] : (ui.type === '
 // For an AI reply: the server's own text about a change it really completed for this customer
 // (structured record, see the Confirmation Gate). Sanitize uses it INSTEAD of an AI claim it cannot
 // verify in this execution - the AI's words are never passed through.
-const recentText = !serverText && g.recent ? C.already(g.recent, lang, OFF) : '';
+const recentText = !serverText && g.recent ? C.already(g.recent, lang, Z) : '';
 return [{ json: { output, intermediateSteps: steps, ui, note, pcClear, lang, detectedLang: g.detectedLang || '', serverText, la, recentAct: recentText ? g.recent.act : '', recentText } }];
 `;
 // Inputs of the Execute calls: only server-side values, never the AI.
@@ -586,6 +621,11 @@ const CONFIRM_PROMPT_BLOCK = '## CONFIRMATION OF CANCELLATIONS AND RESCHEDULES I
   '- If the tool returns something else (NOT_FOUND, AMBIGUOUS, CONFLICT, OUTSIDE_HOURS, ...), handle it as described in the other rules.\n\n';
 
 const OOO_NOTE = `{{ $('Chat Lock Acquired').first().json.outOfOrder ? "\\n[System note: this message was sent BEFORE the customer's previous message but was delivered late - read it in that order.]" : "" }}`;
+
+// Reply language, right next to the customer's words: with a long multilingual prompt, models
+// drifted to the language of the prompt's examples (live tests 2026-12-01: English and Darija
+// customers were answered in Spanish or French).
+const LANG_NOTE = '\n[Language: write your whole reply in the language of the customer message above (English, French, Spanish or Arabic; Algerian or another Arabic dialect, also when written in Latin letters such as "salam, kayen rdv?", counts as Arabic). If it has no clear language ("ok", "👍", "10:30", only a name), keep the language of the conversation so far. The examples in your instructions are in several languages: they never change the reply language.]';
 
 const TOOL_FIELD = (id) => ({ id, displayName: id, required: false, defaultMatch: false, display: true, canBeUsedToMatch: true, type: 'string', removed: false });
 // booked_phone_number stays in the sub-workflow contract but is FIXED EMPTY on every AI tool:
@@ -664,8 +704,25 @@ function dropTriggerInput(wf, name) {
 // Check Availability "Validate Input": the AI's duration_minutes is gone; the service keys go to
 // Compute Availability, where the engine resolves them from the catalogue.
 const VALIDATE_SERVICES = "// The service(s) are resolved and measured by the engine in Compute Availability, from the\n// service catalogue (service_keys) - never from a duration sent by the AI.\nconst serviceKeys = trig.service_keys == null ? '' : trig.service_keys;\n";
+// E1: the requested instant is no longer computed here. Luxon alone silently moves a time the
+// clock change skips and silently picks one of the two instants of a repeated time; the engine
+// (Compute Availability) converts the wall-clock time itself and refuses both cases.
+const VALIDATE_NO_INSTANT = '  // The instant is computed by the engine in Compute Availability (a time the clocks skip or repeat is refused there, never shifted).\n';
+function patchCheckInstant(code) {
+  if (code.indexOf(VALIDATE_NO_INSTANT) < 0) {
+    const re = /  const startDT = DateTime\.fromISO\([^\n]*\n  requestedStartMs = startDT\.toMillis\(\);\n/;
+    if (!re.test(code)) throw new Error('build: Check Validate Input anchor not found for the requested instant');
+    code = code.replace(re, VALIDATE_NO_INSTANT);
+    for (const gone of ['let requestedStartMs = null;\n', '  requestedStartMs,\n']) {
+      if (code.split(gone).length !== 2) throw new Error('build: Check Validate Input anchor not unique: ' + gone.trim());
+      code = code.split(gone).join('');
+    }
+  }
+  if (/requestedStartMs|startDT/.test(code)) throw new Error('build: Check Validate Input still converts the requested time itself');
+  return code;
+}
 function patchCheckValidate(code) {
-  if (code.indexOf(VALIDATE_SERVICES) >= 0) return code;
+  if (code.indexOf(VALIDATE_SERVICES) >= 0) return patchCheckInstant(code);
   const a = code.indexOf('// Length of the service(s) in minutes');
   const b = code.indexOf('\n', code.indexOf('const durationMin =')) + 1;
   if (a < 0 || b <= a) throw new Error('build: Check Validate Input anchors not found');
@@ -673,7 +730,7 @@ function patchCheckValidate(code) {
   code = code.split('  requestedEndMs = startDT.plus({ minutes: durationMin }).toMillis();\n').join('').split('let requestedEndMs = null;\n').join('');
   code = replaceOnce(code, '  requestedEndMs,\n  durationMin,\n', '  serviceKeys,\n', 'check validate output');
   if (/durationMin|requestedEndMs|duration_minutes/.test(code)) throw new Error('build: Check Validate Input still reads an AI duration');
-  return code;
+  return patchCheckInstant(code);
 }
 
 function addToolField(tool, id, expr) {
@@ -726,6 +783,10 @@ function buildMain(wf) {
   // Server-written text and server-completed changes (Confirmation Output, structured fields).
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '// --- CONSECUTIVE ERROR TRACKING & FORCE PAUSE ---\n', SANITIZE_SERVER_RESULTS + '// --- CONSECUTIVE ERROR TRACKING & FORCE PAUSE ---\n', 'sanitize server results');
   sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, 'let finalOutput = rawOutput;\n', 'let finalOutput = usedServerRecord ? item.recentText : rawOutput;\n', 'sanitize server record output');
+  // "دقيقة" (minute) is a stalling promise ("one minute, let me check"), but "30 دقيقة" is a service
+  // length: every Arabic booking confirmation that gave the length was replaced by the technical
+  // fallback, and the customer booked again (live tests 2026-12-01).
+  sn.parameters.jsCode = replaceOnce(sn.parameters.jsCode, '    /دقيقة/,\n', '    /(?<![0-9٠-٩]\\s{0,2})دقيقة/,\n', 'sanitize arabic minute');
 
   const base = [-9104, 4400];
   upsert(wf, { parameters: { jsCode: ACQUIRE_CODE }, name: 'Chat Lock: Acquire', type: 'n8n-nodes-base.code', typeVersion: 2, position: base });
@@ -805,9 +866,12 @@ function buildMain(wf) {
 
   const agent = must(wf, 'AI Agent');
   if (agent.parameters.text.indexOf('Chat Lock Acquired') < 0) agent.parameters.text += OOO_NOTE;
+  if (agent.parameters.text.indexOf('[Language: write your whole reply') < 0) agent.parameters.text += LANG_NOTE;
   agent.parameters.options.systemMessage = patchPrompt(agent.parameters.options.systemMessage);
   const model = must(wf, 'OpenRouter Chat Model');
   model.parameters.options = Object.assign({}, model.parameters.options, { timeout: 60000, maxRetries: 2 });
+  if (!/^[a-z0-9-]+\/[a-z0-9.:-]+$/.test(String(ENV.CHAT_MODEL || ''))) throw new Error('build: lumiere.config.js CHAT_MODEL must be an OpenRouter model id such as google/gemini-3.1-flash-lite');
+  model.parameters.model = ENV.CHAT_MODEL;
   // Voice notes: Cohere needs one fixed language per request (no auto-detection).
   const stt = must(wf, 'Cohere Transcribe').parameters.bodyParameters.parameters;
   const sttParam = (name) => { const x = stt.find((q) => q.name === name); if (!x) throw new Error('build: Cohere Transcribe has no ' + name + ' field'); return x; };
@@ -870,6 +934,12 @@ function buildMain(wf) {
   addToolField(check, 'phone_number', CHECK_PHONE_EXPR);
   addToolField(check, 'exclude_appointment_time', EXCLUDE_OWN_EXPR);
   if (check.parameters.description.indexOf(CHECK_OWN_TEXT) < 0) check.parameters.description += CHECK_OWN_TEXT;
+  // requested_time is optional ("Leave empty ... to get the whole day's busy periods"), but a $fromAI()
+  // without a default value is REQUIRED for n8n, which then rejected every whole-day check
+  // (live tests 2026-12-01: "Received tool input did not match expected schema").
+  const rt = check.parameters.workflowInputs.value;
+  if (/to propose several options\.", 'string'\) \}\}$/.test(rt.requested_time)) rt.requested_time = rt.requested_time.replace(/'string'\) \}\}$/, "'string', '') }}");
+  if (!/'string', ''\) \}\}$/.test(rt.requested_time)) throw new Error('build: Check_Availability requested_time must be optional');
 
   const san = must(wf, 'Sanitize AI Output');
   const sc = san.parameters.jsCode;
@@ -965,6 +1035,28 @@ const PROMPT_CONFIRM_EDITS = [
   ['- If it returns exactly one appointment: state its date, time, and service back to the customer and ask them to confirm before you act - do not silently proceed.',
     '- If it returns exactly one appointment: state its date, time and service. If the customer asked to cancel or move it, call Cancel_Appointment / Reschedule_Appointment for it right away (the system asks them for the final Yes).'],
 ];
+// How real salon conversations go (added 2026-12-01 after live-model tests). Facts still come
+// ONLY from SALON INFO / SERVICES & PRICES / SALON POLICIES: this block says how to handle the
+// situation, never what the salon offers.
+const SALON_SITUATIONS_BLOCK = '## EVERYDAY SALON SITUATIONS (how real customers write - handle them like an experienced receptionist)\n' +
+  '- "How much?" / "do you have time?" with no service: ask which service in one short question, and give 2-3 examples from SERVICES & PRICES. Never quote a price for a service the customer has not named.\n' +
+  '- Price depends on hair: for a "from" price, say it is the starting price and the final price is confirmed at the salon (hair length, products). Never estimate a final price.\n' +
+  '- Not on the menu (for example children\'s cuts, bridal or event hair, extensions, waxing, lashes, braids, perms, hair loss treatments): say plainly it is not on the salon\'s list, never invent a price or duration, and offer the closest listed service only if it really fits (for example a blow-dry & styling for an event). If they insist or want details, offer to pass the question to the team (Escalate_to_Staff, where available).\n' +
+  '- Running late for their appointment: reassure them, state the late-arrival rule from SALON POLICIES once, and offer to move the appointment to a later free time if they prefer. Do not move or cancel anything unless they ask.\n' +
+  '- Walk-in ("can I come now?", "are you free right now?"): check availability for the service and the current time, and offer the first free time today. Never promise that someone can be seen without an appointment.\n' +
+  '- "Same as last time" / "my usual": you cannot see past visits. Ask which service(s) they want.\n' +
+  '- A preferred stylist: there is one shared calendar, so you cannot check or promise a stylist. Book normally and write the preference in the notes, and say the team will try to arrange it.\n' +
+  '- Inspiration photos / "I want this colour": you cannot see pictures. Suggest they show the photo to the stylist at the appointment, and help them choose the listed service.\n' +
+  '- First colour with the salon: when booking a colour service, mention the skin (patch) test recommendation from SALON POLICIES once.\n' +
+  '- Big changes or unsure what to choose (for example dark to blonde, "something new"): help them pick the closest listed service and say the stylist will confirm at the start of the appointment.\n' +
+  '- Several people (friends, family, a bridal party): book one person at a time, each with their own name, services and time (see MULTI-PERSON BOOKING).\n' +
+  '- Discounts, vouchers, gift cards, loyalty points, deposits, cancellation fees, parking, products for sale: only state what SALON INFO says. If it says nothing, say you do not have that information - never invent an offer, a fee or a promise.\n' +
+  '- Service names: always write the service name in the customer\'s language. The [key]s (for example [brows]) are only for the tools - never write them to the customer. Never offer a variant that is not listed (for example "gel manicure" when only "Manicure" exists).\n' +
+  '- What a service includes: only what SERVICES & PRICES says (for example "blow-dry included"). If it says nothing, say the stylist will explain the details at the salon - never describe steps or extras yourself.\n' +
+  '- Off-topic requests (poems, homework, general questions, other businesses): in one friendly line, say you can only help with the salon, and do not do the task.\n' +
+  '- "Thanks", "ok", "see you", "👍" after something was agreed: reply in one short warm line (no new questions, no repeating the whole booking).\n' +
+  '- A customer who goes quiet in the middle of a booking and comes back later: check again before confirming any time (times can be taken meanwhile).\n\n';
+
 function patchPrompt(p) {
   for (const [from, to] of PROMPT_CONFIRM_EDITS) p = replaceOnce(p, from, to, 'prompt confirmation rule');
   for (const [from, to] of PROMPT_OWNERSHIP_EDITS) p = replaceOnce(p, from, to, 'prompt ownership rule');
@@ -987,7 +1079,7 @@ function patchPrompt(p) {
   const a = p.indexOf('## SALON INFO\n');
   const b = p.indexOf('## IMPORTANT TOOL RULES:');
   if (a < 0 || b < a || p.indexOf('## SALON INFO\n', a + 1) >= 0) throw new Error('build: prompt needs exactly one "## SALON INFO" section before "## IMPORTANT TOOL RULES:"');
-  const out = p.slice(0, a) + salonInfoBlock() + CONFIRM_PROMPT_BLOCK + p.slice(b);
+  const out = p.slice(0, a) + salonInfoBlock() + SALON_SITUATIONS_BLOCK + CONFIRM_PROMPT_BLOCK + p.slice(b);
   if (/duration_minutes|end_datetime/.test(out)) throw new Error('build: the AI prompt still asks the AI for a duration or an end time');
   return out;
 }
@@ -1032,22 +1124,59 @@ function build() {
   // The 5 calendar tools must be published to be callable (n8n 2.x): only the salon's
   // WhatsApp, Messenger and Instagram parents may call them.
   for (const k of TOOL_KEYS) Object.assign(out[k].settings = out[k].settings || {}, { callerPolicy: 'workflowsFromAList', callerIds: [ENV.workflows.main, ENV.workflows.messenger, ENV.workflows.instagram].join(',') });
+  for (const k of Object.keys(out)) assertZoneCode(out[k], CFG.TIMEZONE);
   return out;
 }
 
-// Every file this script writes (all inside this project folder).
+// E1 build checks, run on every generated workflow (also by the Messenger, Instagram and
+// website-demo builds): every Code node that runs the engine or writes a confirmation text
+// carries the zone helper and builds it for the salon zone, the engine always receives it,
+// and no fixed-offset or "+ 24 hours" day arithmetic is left anywhere.
+const FIXED_OFFSET_RE = /TZ_OFFSET_MIN|OFFSTR|const OFF = |\bdayMs \+ 86400000\b|\+ DAY\b|getTimezoneOffset|E\.localMs\(|requestedStartMs/;
+function assertZoneCode(wf, tz) {
+  const tzLit = JSON.stringify(tz);
+  for (const n of wf.nodes || []) {
+    const code = n.parameters && typeof n.parameters.jsCode === 'string' ? n.parameters.jsCode : '';
+    if (!code) continue;
+    const where = wf.name + ' / ' + n.name;
+    const fixed = FIXED_OFFSET_RE.exec(code);
+    if (fixed) throw new Error('build: fixed-offset time code left in ' + where + ' (' + fixed[0] + ')');
+    const engine = code.indexOf('function createEngine(') >= 0;
+    const texts = /\bC\.(ask|done|already|when)\(/.test(code);
+    if (!engine && !texts) continue;
+    if (code.indexOf('function createZone(') < 0) throw new Error('build: ' + where + ' has no time zone helper (createZone)');
+    if (engine) {
+      const calls = code.match(/(?<!function )createEngine\([^\n;]*\)/g) || [];
+      if (!calls.length || calls.some((c) => !/createEngine\(CFG, [^,]+, createZone\(CFG\.TIMEZONE, typeof DateTime === 'undefined' \? null : DateTime\)\)/.test(c))) throw new Error('build: ' + where + ' runs the engine without the salon time zone: ' + calls.join(' | '));
+    }
+    if (texts) {
+      if (!/const Z = createZone\(SALON_TZ, typeof DateTime === 'undefined' \? null : DateTime\);/.test(code)) throw new Error('build: ' + where + ' writes confirmation texts without the salon time zone');
+      for (const m of code.matchAll(/\bC\.(ask|done|already|when)\(([^()]*)\)/g)) if (!/, Z$/.test(m[2])) throw new Error('build: ' + where + ' calls a confirmation text without the zone helper: ' + m[0]);
+    }
+    // The salon zone is baked into the CFG literal (engine nodes) or SALON_TZ (confirmation nodes).
+    if (engine && code.indexOf('"TIMEZONE": ' + tzLit) < 0 && !/Object\.assign\(CFG, /.test(code)) throw new Error('build: ' + where + ' does not use the salon time zone ' + tz);
+    if (texts && code.indexOf('const SALON_TZ = ' + tzLit + ';') < 0 && !/const SALON_TZ = \$\('DEMO CONFIG'\)/.test(code)) throw new Error('build: ' + where + ' confirmation texts do not use the salon time zone ' + tz);
+  }
+  return wf;
+}
+
+// Every file this script writes: the default configuration writes into this project folder,
+// a build profile (LUMIERE_PROFILE) into its own folder profiles/<name>/ (never over the default).
 const OUTPUT_FILES = Object.assign({}, FILES, { error: ERROR_WORKFLOW_FILE });
+const OUT_ROOT = path.join(ROOT, ENV.OUT_DIR || '.');
 if (require.main === module) {
   const built = build();
   const checkOnly = process.argv.includes('--check');
   let changed = 0;
+  if (!checkOnly) fs.mkdirSync(OUT_ROOT, { recursive: true });
+  const label = ENV.PROFILE && ENV.PROFILE !== 'default' ? ' [profile ' + ENV.PROFILE + ']' : '';
   for (const k of Object.keys(OUTPUT_FILES)) {
-    const file = path.join(ROOT, OUTPUT_FILES[k]);
+    const file = path.join(OUT_ROOT, OUTPUT_FILES[k]);
     const next = dump(built[k]);
-    const prev = fs.readFileSync(file, 'utf8');
-    if (prev !== next) { changed++; if (!checkOnly) fs.writeFileSync(file, next); console.log((checkOnly ? 'WOULD CHANGE: ' : 'updated: ') + OUTPUT_FILES[k]); }
+    const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (prev !== next) { changed++; if (!checkOnly) fs.writeFileSync(file, next); console.log((checkOnly ? 'WOULD CHANGE: ' : 'updated: ') + path.relative(ROOT, file)); }
   }
-  console.log(changed ? changed + ' file(s) ' + (checkOnly ? 'out of date' : 'written') : 'all workflows up to date');
+  console.log((changed ? changed + ' file(s) ' + (checkOnly ? 'out of date' : 'written') : 'all workflows up to date') + label);
   if (checkOnly && changed) process.exit(1);
 }
-module.exports = { build, FILES, OUTPUT_FILES, ERROR_WORKFLOW_FILE, ROOT, engineSource, confirmSource, pinOutputs, CONFIRM_PROMPT_BLOCK, TOOL_KEYS, addConfirmationGate, wireConfirmationGate, CONFIRM_INPUTS, CUSTOMER_KEY_EXPR, KEY_TOOLS, replaceOnce, FIND_OWN_TEXT, CHANGE_OWN_TEXT, CFG, ENV, SALON, salonInfoBlock, LANG_NAMES, VOICE_MODELS, checkTimezone };
+module.exports = { build, FILES, OUTPUT_FILES, OUT_ROOT, ERROR_WORKFLOW_FILE, ROOT, engineSource, confirmSource, zoneSource, ZONE_OF, assertZoneCode, pinOutputs, CONFIRM_PROMPT_BLOCK, SALON_SITUATIONS_BLOCK, TOOL_KEYS, addConfirmationGate, wireConfirmationGate, CONFIRM_INPUTS, CUSTOMER_KEY_EXPR, KEY_TOOLS, replaceOnce, FIND_OWN_TEXT, CHANGE_OWN_TEXT, CFG, ENV, SALON, salonInfoBlock, LANG_NAMES, VOICE_MODELS, checkTimezone };

@@ -34,7 +34,6 @@ module.exports = {
     LOCK_CALENDAR_ID: ENV.CALENDAR_ID,
     CALENDAR_NAME: ENV.CALENDAR_NAME,
     TIMEZONE: HOURS.TIMEZONE,
-    TZ_OFFSET_MIN: HOURS.TZ_OFFSET_MIN, // fixed offset, no DST
     WORK_START: HOURS.WORK_START,
     WORK_END: HOURS.WORK_END, // every appointment must END by this time
     LUNCH_START: '', // optional break, e.g. '13:00' / '14:00' - empty = no break

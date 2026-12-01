@@ -600,16 +600,17 @@ function build() {
     const hook = ['n8n-nodes-base.webhook', 'n8n-nodes-base.wait', 'n8n-nodes-base.whatsApp'].indexOf(n.type) >= 0;
     if (hook) n.webhookId = uuid(NAME + '/' + n.name + '/webhook'); else delete n.webhookId;
   }
+  WB.assertZoneCode(wf, WB.CFG.TIMEZONE); // E1: every engine / confirmation node uses the salon time zone
   return WB.pinOutputs(wf);
 }
 
 if (require.main === module) {
   const next = dump(build());
-  const file = path.join(ROOT, OUT_FILE);
+  const file = path.join(WB.OUT_ROOT, OUT_FILE); // this configuration's folder (default, or profiles/<name>/)
   const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   if (process.argv.includes('--check')) {
-    console.log(prev === next ? 'instagram workflow up to date' : 'WOULD CHANGE: ' + OUT_FILE);
+    console.log(prev === next ? 'instagram workflow up to date' : 'WOULD CHANGE: ' + path.relative(ROOT, file));
     if (prev !== next) process.exit(1);
-  } else if (prev !== next) { fs.writeFileSync(file, next); console.log('updated: ' + OUT_FILE); } else console.log('instagram workflow up to date');
+  } else if (prev !== next) { fs.writeFileSync(file, next); console.log('updated: ' + path.relative(ROOT, file)); } else console.log('instagram workflow up to date');
 }
 module.exports = { build, OUT_FILE, NAME, WF_ID, WEBHOOK_PATH, IG_MAX_BYTES, IG_MAX_PARTS, WINDOW_MS, SEND_URL, DISCLOSURE, UNSUPPORTED_TEXT, VOICE_FAILED_TEXT, VOICE, MEDIA_HOST_RE, TAG };

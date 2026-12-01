@@ -132,4 +132,20 @@ test('Z6 error workflow alerts staff on WhatsApp with the failed execution detai
   for (const part of ['961', 'Engine: Decide', 'Node execution failed', 'https://n8n.example/execution/961']) assert.ok(s[0].text.indexOf(part) >= 0, 'alert is missing ' + part);
 });
 
+test('Z7 an Arabic booking confirmation that gives the length ("30 دقيقة") reaches the customer; "دقيقة" as a stalling promise is still refused (live test 2026-12-01)', async () => {
+  const cases = [
+    ['تم حجز موعدك يا محمد العربي غداً الثلاثاء 6 أكتوبر الساعة 11:00. مدة الخدمة 30 دقيقة والسعر 25 يورو. ننتظرك!', true],
+    ['تم حجز موعدك غداً الساعة 11:00، المدة ٣٠ دقيقة. ننتظرك!', true],
+    ['خليني نشوف دقيقة', false],
+    ['دقيقة واحدة من فضلك', false],
+  ];
+  for (const [output, passes] of cases) {
+    const env = H.makeEnv({ seed: 41, ai: { behave: () => ({ output, tools: async () => [{ action: { tool: 'Book_Appointment' }, observation: 'SUCCESS: Booked "Mohamed - Men\'s haircut" on 2026-10-06 11:00-11:30' }] }) } });
+    await H.runAll(env, [() => H.deliver(env, H.waMessage(env, P1, { text: 'ابغى احجز بكره ١١' }))]);
+    const got = env.rec.sends.filter((s) => s.to === P1).map((s) => s.text);
+    assert.strictEqual(got.length, 1, output);
+    assert.strictEqual(got[0] === output, passes, (passes ? 'refused: ' : 'passed: ') + output + ' -> ' + got[0].slice(0, 60));
+  }
+});
+
 if (require.main === module) runTests('regression.cycle4').then((r) => process.exit(r.fail ? 1 : 0));

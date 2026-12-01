@@ -12,16 +12,15 @@ module.exports = {
   LOCK_CALENDAR_ID: ENV.google.LOCK_CALENDAR_ID || ENV.google.CALENDAR_ID,
   GOOGLE_CALENDAR_CREDENTIAL: ENV.credentials.googleCalendar,
 
-  // The engine uses a FIXED UTC offset (no daylight saving time); the build
-  // checks that TIMEZONE really has no DST and matches TZ_OFFSET_MIN.
+  // The salon's IANA time zone (lumiere.config.js or the build profile). The engine
+  // converts every time through it (engine/zone.js), daylight saving time included.
   TIMEZONE: ENV.TIMEZONE,
-  TZ_OFFSET_MIN: ENV.TZ_OFFSET_MIN,
 
   // DEMO opening hours (fictional - change them for a real salon). An
   // appointment must START at or after WORK_START and END by WORK_END.
   WORK_START: '09:00',
   WORK_END: '19:00',
-  CLOSED_WEEKDAY: 0, // 0 = Sunday ... 6 = Saturday (JS getUTCDay()); -1 = open every day
+  CLOSED_WEEKDAY: 0, // 0 = Sunday ... 6 = Saturday (the local weekday in the salon time zone); -1 = open every day
   APPT_DEFAULT_MIN: 30, // slot step / length of calendar events that have no end time
   APPT_MAX_MIN: 240, // longest single appointment (balayage is 180 min in the demo menu)
   // The service catalogue (keys, durations, inclusions, aliases) from salon-info.js:

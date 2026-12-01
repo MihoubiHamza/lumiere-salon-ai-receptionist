@@ -41,7 +41,9 @@ function uuid(seed) {
   const h = crypto.createHash('md5').update(seed).digest('hex');
   return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20, 32);
 }
-const load = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+// Reads the built WhatsApp workflow of THIS configuration (the default folder, or profiles/<name>/).
+const OUT_ROOT = require('./build-workflows.js').OUT_ROOT;
+const load = (f) => JSON.parse(fs.readFileSync(path.join(OUT_ROOT, f), 'utf8'));
 const dump = (o) => JSON.stringify(o, null, 2) + '\n';
 const byName = (wf, n) => wf.nodes.find((x) => x.name === n);
 function must(wf, n) { const x = byName(wf, n); if (!x) throw new Error('build-messenger: WhatsApp workflow has no node ' + n); return x; }
@@ -513,7 +515,7 @@ function build() {
   agent.parameters.options.systemMessage = patchPrompt(agent.parameters.options.systemMessage);
   const book = must(wf, 'Book_Appointment');
   book.parameters.description = replaceOnce(book.parameters.description, 'Always include their phone number in the description.',
-    'On Messenger the customer\'s mobile number is never detected automatically: ask for it and always start the notes with it (see the notes field).', 'book description');
+    'On Messenger the customer\'s mobile number is never detected automatically: ask for it and always start the notes with it (see the notes field). PHONE_REQUIRED = nothing was booked: the number is missing or incomplete (it needs 9 to 15 digits) - tell the customer and ask for their full mobile number.', 'book description');
   book.parameters.workflowInputs.value.notes = NOTES_EXPR;
   must(wf, 'Reschedule_Appointment').parameters.workflowInputs.value.new_description = NEW_DESC_EXPR;
   const find = must(wf, 'Find_Patient_Appointments');
@@ -559,17 +561,19 @@ function build() {
     const hook = ['n8n-nodes-base.webhook', 'n8n-nodes-base.wait', 'n8n-nodes-base.whatsApp'].indexOf(n.type) >= 0;
     if (hook) n.webhookId = uuid(NAME + '/' + n.name + '/webhook'); else delete n.webhookId;
   }
-  return require('./build-workflows.js').pinOutputs(wf); // node lookups pinned to output 0 (see build-workflows.js)
+  const WB = require('./build-workflows.js');
+  WB.assertZoneCode(wf, WB.CFG.TIMEZONE); // E1: every engine / confirmation node uses the salon time zone
+  return WB.pinOutputs(wf); // node lookups pinned to output 0 (see build-workflows.js)
 }
 
 if (require.main === module) {
   const next = dump(build());
-  const file = path.join(ROOT, OUT_FILE);
+  const file = path.join(OUT_ROOT, OUT_FILE);
   const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   if (process.argv.includes('--check')) {
-    console.log(prev === next ? 'messenger workflow up to date' : 'WOULD CHANGE: ' + OUT_FILE);
+    console.log(prev === next ? 'messenger workflow up to date' : 'WOULD CHANGE: ' + path.relative(ROOT, file));
     if (prev !== next) process.exit(1);
-  } else if (prev !== next) { fs.writeFileSync(file, next); console.log('updated: ' + OUT_FILE); } else console.log('messenger workflow up to date');
+  } else if (prev !== next) { fs.writeFileSync(file, next); console.log('updated: ' + path.relative(ROOT, file)); } else console.log('messenger workflow up to date');
 }
 // The Instagram build (tools/build-instagram.js) derives from this one and reuses these pieces.
 module.exports = { build, OUT_FILE, NAME, WF_ID, WEBHOOK_PATH, WA_FILE, MESSENGER_MAX_CHARS, GRAPH, D, PROFILE_NAME, VERIFY_CODE, SPLIT_SNIPPET, MESSENGER_RULES,

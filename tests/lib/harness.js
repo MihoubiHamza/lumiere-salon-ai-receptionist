@@ -7,10 +7,16 @@ const { Runner, KillSignal } = require('./runner');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const CFG = require(path.join(ROOT, 'engine', 'config.js'));
-const FILES = require(path.join(ROOT, 'tools', 'build-workflows.js')).FILES;
+const WB = require(path.join(ROOT, 'tools', 'build-workflows.js'));
+const FILES = WB.FILES;
+const OUT_ROOT = WB.OUT_ROOT; // this configuration's workflows (the project folder, or profiles/<name>/ with LUMIERE_PROFILE)
 const WF_IDS = require(path.join(ROOT, 'lumiere.config.js')).workflows; // key -> n8n workflow id
 const cache = {};
-function wf(key) { if (!cache[key]) cache[key] = JSON.parse(fs.readFileSync(path.join(ROOT, FILES[key]), 'utf8')); return cache[key]; }
+function wf(key) { if (!cache[key]) cache[key] = JSON.parse(fs.readFileSync(path.join(OUT_ROOT, FILES[key]), 'utf8')); return cache[key]; }
+// The salon time zone helper (engine/zone.js) with the same Luxon the emulator gives the Code nodes.
+const { createZone } = require(path.join(ROOT, 'engine', 'zone.js'));
+const { DateTime } = require('luxon');
+const zone = (tz) => createZone(tz || CFG.TIMEZONE, DateTime);
 
 // Monday 2026-10-05 08:00 Africa/Algiers
 const START = Date.UTC(2026, 9, 5, 7, 0, 0);
@@ -203,4 +209,4 @@ const at = (env, ms, fn) => async () => { await env.sim.sleep(ms); return fn(); 
 // A catalogue service (salon-info.js) of a given length in minutes, for tests that only care about the length.
 const SVC_FOR = { 30: 'mens_cut', 45: 'manicure', 60: 'womens_cut', 90: 'root_colour', 120: 'full_colour', 150: 'keratin', 180: 'balayage', 240: 'balayage,womens_cut' };
 const svcFor = (min) => { if (!SVC_FOR[min]) throw new Error('no catalogue service of ' + min + ' min'); return SVC_FOR[min]; };
-module.exports = { svcFor, makeEnv, callTool, callConfirmed, CONF, deliver, waMessage, runAll, at, wf, mutate, CFG, START, STAFF, ROOT, FILES, KillSignal, _mainHooks: mainHooks };
+module.exports = { zone, OUT_ROOT, svcFor, makeEnv, callTool, callConfirmed, CONF, deliver, waMessage, runAll, at, wf, mutate, CFG, START, STAFF, ROOT, FILES, KillSignal, _mainHooks: mainHooks };

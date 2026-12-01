@@ -13,8 +13,15 @@
 // Values starting with PASTE_ are placeholders you must replace (SETUP.md).
 // The workflows refuse to touch a calendar whose ID still starts with PASTE_
 // (the requests fail and the customer gets the fallback reply).
+//
+// BUILD PROFILES. Without LUMIERE_PROFILE this file is the default configuration
+// (Africa/Algiers): its workflows are the files in this folder. A profile
+// (profiles/<name>/profile.js, e.g. "uk") changes a few values and has its OWN copies
+// of every generated workflow under profiles/<name>/, so the two configurations
+// never overwrite each other and each one builds and checks on its own:
+//   $env:LUMIERE_PROFILE = 'uk'; node tools/build-workflows.js; ...; Remove-Item Env:LUMIERE_PROFILE
 // ============================================================================
-module.exports = {
+const config = {
   // ---- Google Calendar (SETUP.md step 1)
   google: {
     CALENDAR_ID: 'e2c998039ff558f4b73cdd495ad30de47a7761333f453741571e780917ee29c7@group.calendar.google.com', // "Lumière Salon (TEST)" (created 2026-11-24)
@@ -30,10 +37,15 @@ module.exports = {
     },
   },
 
-  // ---- Salon timezone. The booking engine uses a FIXED offset: the build
-  // refuses a timezone with daylight saving time or a different offset.
+  // ---- Salon time zone (IANA name). The engine converts every time through it with
+  // Luxon (engine/zone.js), including daylight saving time; the build only checks
+  // that the name is a real IANA zone. Profiles (below) may set another zone.
   TIMEZONE: 'Africa/Algiers',
-  TZ_OFFSET_MIN: 60,
+
+  // ---- Chat model (OpenRouter model id) of every AI Agent: WhatsApp, Messenger, Instagram and
+  // the website demo. google/gemini-2.5-flash was withdrawn from OpenRouter ("no provider serves
+  // this model anymore", found 2026-12-01). Chosen after live-model tests (CHANGELOG 2026-12-01).
+  CHAT_MODEL: 'google/gemini-3.1-flash-lite',
 
   // ---- n8n credentials (SETUP.md step 5). The `LUMIERE - ...` ones are the
   // salon's own: they exist in n8n with exactly these ids and names.
@@ -119,3 +131,27 @@ module.exports = {
     },
   },
 };
+
+// ---- Build profiles (see the header). A profile may only change values that exist above.
+function applyProfile(base, name) {
+  base.PROFILE = 'default';
+  base.OUT_DIR = '.'; // where this configuration's generated workflows live (relative to this folder)
+  if (!name) return base;
+  if (!/^[a-z][a-z0-9-]{0,30}$/.test(name)) throw new Error('lumiere.config.js: invalid LUMIERE_PROFILE "' + name + '"');
+  const path = require('path');
+  let p;
+  try { p = require(path.join(__dirname, 'profiles', name, 'profile.js')); } catch (e) { throw new Error('lumiere.config.js: unknown LUMIERE_PROFILE "' + name + '" (no profiles/' + name + '/profile.js)'); }
+  const set = (target, over, where) => {
+    for (const k of Object.keys(over || {})) {
+      if (!(k in target)) throw new Error('profiles/' + name + '/profile.js: unknown setting ' + where + k);
+      const v = over[k];
+      if (v && typeof v === 'object' && !Array.isArray(v)) set(target[k], v, where + k + '.');
+      else target[k] = v;
+    }
+  };
+  set(base, p.overrides, '');
+  base.PROFILE = name;
+  base.OUT_DIR = 'profiles/' + name;
+  return base;
+}
+module.exports = applyProfile(config, process.env.LUMIERE_PROFILE || '');

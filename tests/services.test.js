@@ -11,7 +11,7 @@ const H = require('./lib/harness');
 const { test, runTests } = require('./lib/t');
 const { CFG, callTool, runAll, makeEnv, ROOT } = H;
 const SALON = require(path.join(ROOT, 'salon-info.js'));
-const E = require(path.join(ROOT, 'engine', 'engine.js')).createEngine(CFG)._t;
+const E = require(path.join(ROOT, 'engine', 'engine.js')).createEngine(CFG, null, H.zone())._t;
 const CAL = CFG.CALENDAR_ID;
 const DAY = '2026-10-06'; // Tuesday (START is Monday 2026-10-05 08:00)
 
@@ -212,7 +212,7 @@ test('SV11 tool contracts: the AI sends service keys, never a duration or an end
   const B = require(path.join(ROOT, 'tools', 'build-workflows.js'));
   const files = { whatsapp: B.FILES.main, messenger: 'Lumiere Messenger AI Agent.json', instagram: 'Lumiere Instagram AI Agent.json' };
   for (const ch of Object.keys(files)) {
-    const w = JSON.parse(fs.readFileSync(path.join(ROOT, files[ch]), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, files[ch]), 'utf8'));
     const tool = (n) => w.nodes.find((x) => x.name === n).parameters.workflowInputs;
     for (const n of ['Book_Appointment', 'Check_Availability']) {
       const t = tool(n);
@@ -226,11 +226,11 @@ test('SV11 tool contracts: the AI sends service keys, never a duration or an end
     assert.ok(/\[womens_cut\] Women's haircut & styling .* - already includes Blow-dry & styling/.test(prompt), ch + ' menu shows inclusions');
   }
   for (const [key, gone, added] of [['book', 'end_datetime', 'service_keys'], ['check', 'duration_minutes', 'service_keys']]) {
-    const w = JSON.parse(fs.readFileSync(path.join(ROOT, B.FILES[key]), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, B.FILES[key]), 'utf8'));
     const names = w.nodes.find((n) => n.name === 'Execute Workflow Trigger').parameters.workflowInputs.values.map((v) => v.name);
     assert.ok(names.indexOf(added) >= 0 && names.indexOf(gone) < 0, key + ' sub-workflow inputs: ' + names.join(','));
   }
-  const v = JSON.parse(fs.readFileSync(path.join(ROOT, B.FILES.check), 'utf8')).nodes.find((n) => n.name === 'Validate Input').parameters.jsCode;
+  const v = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, B.FILES.check), 'utf8')).nodes.find((n) => n.name === 'Validate Input').parameters.jsCode;
   assert.ok(!/durationMin|duration_minutes|requestedEndMs/.test(v), 'Validate Input no longer reads an AI duration');
 });
 
@@ -238,7 +238,7 @@ test('SV12 prompt (WhatsApp, Messenger, Instagram, website): read-back, re-check
   const B = require(path.join(ROOT, 'tools', 'build-workflows.js'));
   const files = [B.FILES.main, 'Lumiere Messenger AI Agent.json', 'Lumiere Instagram AI Agent.json', path.join('website-demo', 'Lumiere Salon - Website Demo.json')];
   for (const f of files) {
-    const p = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')).nodes.find((x) => x.name === 'AI Agent').parameters.options.systemMessage;
+    const p = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8')).nodes.find((x) => x.name === 'AI Agent').parameters.options.systemMessage;
     const sec = (h) => { const a = p.indexOf('## ' + h); assert.ok(a >= 0, f + ' has ' + h); return p.slice(a, p.indexOf('\n\n## ', a + 1)); };
     const rb = sec('SERVICES, TOTAL LENGTH AND PRICE - READ BACK BEFORE YOU BOOK OR CHANGE');
     for (const re of [/already includes.*do not add it/, /read the complete selection back.*total length and the starting price exactly as the tool result states/, /Never add up durations or prices yourself/,
@@ -249,7 +249,7 @@ test('SV12 prompt (WhatsApp, Messenger, Instagram, website): read-back, re-check
     assert.ok(p.indexOf('SERVICE CHANGE WITH A DIFFERENT DURATION') < 0 && !/cancel the current appointment and book/.test(p), f + ' still has the cancel + re-book procedure');
   }
   // The website prompt receives its SERVICES & PRICES menu from DEMO CONFIG at runtime: same [key] + inclusion format.
-  const web = JSON.parse(fs.readFileSync(path.join(ROOT, files[3]), 'utf8'));
+  const web = JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, files[3]), 'utf8'));
   const cfgCode = web.nodes.find((n) => n.name === 'DEMO CONFIG').parameters.jsCode;
   assert.ok(cfgCode.indexOf("'- [' + s.key + '] ' + s.name") >= 0 && cfgCode.indexOf('already includes') >= 0 && cfgCode.indexOf('SERVICE_CATALOG') >= 0, 'website menu with keys and inclusions');
 });

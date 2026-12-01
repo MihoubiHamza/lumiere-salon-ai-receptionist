@@ -25,7 +25,7 @@ const START = Date.UTC(2026, 9, 5, 7, 0, 0); // Monday 2026-10-05 08:00 salon ti
 const TOOL_NODE = { check: 'Check_Availability', book: 'Book_Appointment', find: 'Find_Patient_Appointments', cancel: 'Cancel_Appointment', reschedule: 'Reschedule_Appointment' };
 
 const raw = {};
-for (const k of Object.keys(BUILD.WF)) raw[k] = fs.readFileSync(path.join(DIR, BUILD.WF[k].file), 'utf8');
+for (const k of Object.keys(BUILD.WF)) raw[k] = fs.readFileSync(path.join(BUILD.OUT_DIR, BUILD.WF[k].file), 'utf8'); // this configuration's demo workflows
 // Tests use their own fake calendar id instead of the one in demo-config.js.
 const PASTE = 'PASTE_LUMIERE_DEMO_CALENDAR_ID@group.calendar.google.com';
 const withCal = (text, cal) => text.split(DEMO.tool.CALENDAR_ID).join(cal).split(PASTE).join(cal);
@@ -245,7 +245,7 @@ test('S4 salon values live only in DEMO CONFIG (engine literal has none)', () =>
 });
 
 test('S5 language and style rules are the WhatsApp prompt\'s, word for word', () => {
-  const realPrompt = JSON.parse(fs.readFileSync(path.join(DIR, '..', WB.FILES.main), 'utf8'))
+  const realPrompt = JSON.parse(fs.readFileSync(path.join(WB.OUT_ROOT, WB.FILES.main), 'utf8'))
     .nodes.find((n) => n.name === 'AI Agent').parameters.options.systemMessage;
   const demoPrompt = JSON.parse(raw.main).nodes.find((n) => n.name === 'AI Agent').parameters.options.systemMessage;
   const section = (p, from, to) => { const a = p.indexOf(from), b = p.indexOf(to, a); assert.ok(a >= 0 && b > a, 'section ' + from); return p.slice(a, b); };
@@ -581,11 +581,11 @@ test('C7 reschedule keeps the DEMO title and the service length, and never takes
   const ask = await send(env, msg(a, "I'd like to reschedule my appointment."));
   assert.ok(/^CONFIRMATION_REQUIRED/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
   assert.ok(/T09:00/.test(events(env)[0].start.dateTime), 'not moved before the visitor confirms');
-  assert.ok(/move your appointment “Root colour touch-up” from Thursday 8 October at 09:00 to Thursday 8 October at 13:30\?/.test(ask.body.reply), ask.body.reply);
+  assert.ok(/move your appointment “Root colour touch-up” from Thursday 8 October at 9am to Thursday 8 October at 1:30pm\?/.test(ask.body.reply), ask.body.reply);
   assert.deepStrictEqual(ask.body.quickReplies, ['Yes, move it', 'No, keep it']);
   const done = await send(env, msg(a, 'Yes, move it'));
   assert.ok(/^SUCCESS/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
-  assert.ok(/is now on Thursday 8 October at 13:30 \(instead of Thursday 8 October at 09:00\)/.test(done.body.reply), 'the reply shows the updated appointment: ' + done.body.reply);
+  assert.ok(/is now on Thursday 8 October at 1:30pm \(instead of Thursday 8 October at 9am\)/.test(done.body.reply), 'the reply shows the updated appointment: ' + done.body.reply);
   const ev = events(env);
   assert.strictEqual(ev.length, 1);
   assert.strictEqual(ev[0].summary, 'DEMO - Omar Demo');
@@ -754,13 +754,13 @@ async function checkVia(env, args, message) {
   return { r, call: env.toolCalls[before] };
 }
 
-test('A1 tool schema: requested_date required; requested_time and service_keys optional (the website demo only)', () => {
+test('A1 tool schema: requested_date required; requested_time and service_keys optional (website demo, and since 2026-12-01 WhatsApp / Messenger / Instagram too)', () => {
   const s = fromAiSchema(WFS.main.nodes.find((n) => n.name === 'Check_Availability'));
   assert.deepStrictEqual(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.required])), { requested_date: true, requested_time: false, service_keys: false, exclude_appointment_time: false });
   assert.strictEqual(s.requested_time.def, '', 'a missing time becomes "" (whole day)');
-  // The WhatsApp workflow (and so Messenger / Instagram) is NOT changed by this fix.
-  const wa = JSON.parse(fs.readFileSync(path.join(DIR, '..', WB.FILES.main), 'utf8'));
-  assert.strictEqual(fromAiSchema(wa.nodes.find((n) => n.name === 'Check_Availability')).requested_time.required, true, 'WhatsApp untouched');
+  // The real workflows got the same fix (live tests 2026-12-01: whole-day checks were rejected there too).
+  const wa = JSON.parse(fs.readFileSync(path.join(WB.OUT_ROOT, WB.FILES.main), 'utf8'));
+  assert.strictEqual(fromAiSchema(wa.nodes.find((n) => n.name === 'Check_Availability')).requested_time.required, false, 'WhatsApp: whole-day checks allowed');
 });
 
 test('A2 date only (time left out or empty): the real calendar for the whole day, free start times for the service, no fallback', async () => {
@@ -881,7 +881,7 @@ test('F2 rescheduling: one success reply; a late "Yes" and a truthful AI recap a
   assert.deepStrictEqual(apptState(env), ['15:00']);
   truthfulAi(env, 'Great, your appointment has been rescheduled to 15:00.');
   const late = await send(env, msg(s, 'ok'));
-  assert.ok(!isFallback(late) && /already/i.test(late.body.reply) && /15:00/.test(late.body.reply), late.body.reply);
+  assert.ok(!isFallback(late) && /already/i.test(late.body.reply) && /at 3pm/.test(late.body.reply), late.body.reply);
   const recap = await send(env, msg(s, 'thanks!'));
   assert.ok(!isFallback(recap), 'truthful recap after a confirmed move -> fallback: ' + recap.body.reply);
   assert.ok(recap.body.reply.indexOf('Great, your appointment has been rescheduled') < 0, 'the AI claim itself is never passed through: ' + recap.body.reply);

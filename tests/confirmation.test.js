@@ -232,7 +232,7 @@ test('M1 WhatsApp: the AI saying "cancelled" is replaced by the server question;
   await chat(env, 'Please cancel my appointment on Tuesday at 10:00');
   assert.strictEqual(apptTime(env, 'apptone1'), DAY + 'T10:00');
   const ask = sendsTo(env, A).slice(-1)[0];
-  assert.ok(/^Just to confirm: do you want to cancel your appointment “Sara - Manicure” on Tuesday 6 October at 10:00\? Please reply Yes or No\.$/.test(ask), ask);
+  assert.ok(/^Just to confirm: do you want to cancel your appointment “Sara - Manicure” on Tuesday 6 October at 10am\? Please reply Yes or No\.$/.test(ask), ask);
   const aiCalls = env.rec.ai.length;
   env.ai.behave = () => { throw new Error('the AI must not decide a confirmation'); };
   await chat(env, 'Yes');
@@ -308,6 +308,22 @@ test('M3 WhatsApp: an ambiguous answer asks again; a new request drops the pendi
   env2.ai.behave = () => ({ output: 'Great!' });
   await chat(env2, 'yes');
   assert.strictEqual(apptTime(env2, 'apptone1'), DAY + 'T10:00', 'a later yes no longer cancels anything');
+});
+
+test('M4 WhatsApp: a "yes" with extra words is not a yes; when the AI asks again for the SAME change, the next plain "yes" confirms it (live test 2026-12-01)', async () => {
+  const env = makeEnv({ seed: 630 });
+  seedAppt(env, 'apptone1', A, DAY, '10:00', 'Sara - Manicure');
+  aiProposesCancel(env, 'OK');
+  await chat(env, 'cancel my 10:00 appointment');
+  await chat(env, 'yes cancel it sorry'); // not a clear yes: the AI is asked and proposes the same cancel again
+  assert.strictEqual(apptTime(env, 'apptone1'), DAY + 'T10:00', 'extra words never confirm');
+  assert.ok(/^Just to confirm: do you want to cancel/.test(sendsTo(env, A).slice(-1)[0]), sendsTo(env, A).slice(-1)[0]);
+  const aiCalls = env.rec.ai.length;
+  env.ai.behave = () => { throw new Error('the AI must not decide a confirmation'); };
+  await chat(env, 'yes');
+  assert.strictEqual(env.rec.ai.length, aiCalls, 'the plain yes was handled by the server');
+  assert.strictEqual(apptTime(env, 'apptone1'), 'cancelled');
+  // A different request in between still drops it (M3 unchanged): see M3.
 });
 
 test('V1 a voice confirmation never authorizes a change: the execution workflow refuses anything but typed text', async () => {
@@ -393,6 +409,6 @@ test('P1 every main workflow (WhatsApp, Messenger, Instagram, website) tells the
   }
 });
 
-runTests('confirmation');
+runTests('confirmation').then((r) => process.exit(r.fail ? 1 : 0));
 
 function status(r) { return String(r.result || '').split(':')[0].split(' (')[0]; }

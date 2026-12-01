@@ -115,12 +115,12 @@ class FakeCalendar {
       if (!res || res.status === 'cancelled' || !res.start) continue;
       const allDay = !res.start.dateTime && res.start.date;
       if (!res.start.dateTime && !allDay) continue;
-      // all-day dates are interpreted in the calendar's timezone (UTC+1)
-      const s = allDay ? Date.parse(res.start.date + 'T00:00:00+01:00') : Date.parse(res.start.dateTime);
-      const en = allDay ? Date.parse(res.end.date + 'T00:00:00+01:00') : Date.parse(res.end.dateTime);
+      // all-day dates are interpreted in the calendar's timezone (the salon TIMEZONE, DST included)
+      const s = allDay ? localMidnight(res.start.date) : Date.parse(res.start.dateTime);
+      const en = allDay ? localMidnight(res.end.date) : Date.parse(res.end.dateTime);
       if (en > tMin && s < tMax) out.push(res);
     }
-    const key = (r) => Date.parse(r.start.dateTime || (r.start.date + 'T00:00:00+01:00'));
+    const key = (r) => (r.start.dateTime ? Date.parse(r.start.dateTime) : localMidnight(r.start.date));
     out.sort((a, b) => key(a) - key(b));
     const page = out.slice(off, off + max);
     const body = { kind: 'calendar#events', items: page };
@@ -149,5 +149,9 @@ function header(h, name) { if (!h) return null; for (const k of Object.keys(h)) 
 const ok = (b) => ({ statusCode: 200, body: b, headers: {} });
 const err = (c, m) => ({ statusCode: c, body: { error: { code: c, message: m } }, headers: {} });
 const iso = (ms) => new Date(ms).toISOString();
+// Local midnight of an all-day date in the salon time zone (lumiere.config.js / build profile).
+const { DateTime } = require('luxon');
+const TZ = require('../../lumiere.config.js').TIMEZONE;
+function localMidnight(date) { return DateTime.fromISO(date, { zone: TZ }).startOf('day').toMillis(); }
 function transport(msg) { const e = new Error(msg); e.transport = true; return e; }
 module.exports = { FakeCalendar };

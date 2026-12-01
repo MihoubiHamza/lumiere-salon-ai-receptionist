@@ -39,8 +39,9 @@ const clinic = FP.collect(ROOT);
 let shared = [];
 try { shared = FP.sharedCredentials(ENV); } catch (e) { bad(e.message); }
 const sharedIds = new Set(shared.map((c) => c.id));
-const files = fs.readdirSync(ROOT).filter((f) => f.endsWith('.json')).map((f) => path.join(ROOT, f))
-  .concat(fs.readdirSync(path.join(ROOT, 'website-demo')).filter((f) => f.endsWith('.json')).map((f) => path.join(ROOT, 'website-demo', f)))
+const OUT = path.join(ROOT, ENV.OUT_DIR || '.'); // this configuration's generated workflows (LUMIERE_PROFILE)
+const files = fs.readdirSync(OUT).filter((f) => f.endsWith('.json')).map((f) => path.join(OUT, f))
+  .concat(fs.readdirSync(path.join(OUT, 'website-demo')).filter((f) => f.endsWith('.json')).map((f) => path.join(OUT, 'website-demo', f)))
   .concat(['lumiere.config.js', 'engine/config.js', 'website-demo/demo-config.js', 'website-demo/site/index.html'].map((f) => path.join(ROOT, f)));
 const needles = [...clinic.ids, ...clinic.calendars, ...clinic.sheets, ...clinic.webhookIds, ...clinic.paths].filter((x) => String(x).length >= 8 && !sharedIds.has(x));
 const hits = [];
@@ -71,6 +72,7 @@ console.log('\n4. Manual steps (cannot be checked offline - tick them yourself, 
 const env = Object.values(ENV.env);
 for (const m of [
   'Google Calendars "' + ENV.google.CALENDAR_NAME + '" and "' + ENV.websiteDemo.CALENDAR_NAME + '" created and shared with the Google account of the n8n credentials',
+  'Both Google Calendars set to the salon time zone ' + ENV.TIMEZONE + ' (calendar settings). The bot writes exact times either way; this setting makes staff see the same times in Google Calendar',
   'Google Sheet created with tabs ' + Object.values(ENV.google.SHEET_TABS).join(', ') + ' (headers per SETUP.md) and Salon_Info filled from salon-info-sheet.csv',
   'n8n credentials filled in (they exist with these exact ids and names): ' + Object.values(ENV.credentials).concat(Object.values(ENV.websiteDemo.credentials)).filter((c) => !sharedIds.has(c.id)).map((c) => c.name).join(', ') +
     (shared.length ? ' - the shared ones (' + shared.map((c) => c.name).join(', ') + ') already work for the clinic bots' : ''),

@@ -27,5 +27,8 @@ const rows = [
 ];
 for (const s of S.services) rows.push(['Service: ' + s.name, s.duration + ' min - ' + (s.fromPrice ? 'from ' : '') + S.currencySymbol + s.price + ' | FR: ' + s.name_fr + ' | ES: ' + s.name_es + ' | AR: ' + s.name_ar]);
 S.policies.forEach((p, i) => rows.push(['Policy ' + (i + 1), p]));
-fs.writeFileSync(path.join(ROOT, 'salon-info-sheet.csv'), rows.map((r) => r.map(q).join(',')).join('\n') + '\n');
-console.log('salon-info-sheet.csv: ' + (rows.length - 1) + ' rows');
+// The default configuration writes into the project folder, a build profile (LUMIERE_PROFILE) into profiles/<name>/.
+const OUT = path.join(ROOT, require(path.join(ROOT, 'lumiere.config.js')).OUT_DIR || '.');
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, 'salon-info-sheet.csv'), rows.map((r) => r.map(q).join(',')).join('\n') + '\n');
+console.log(path.relative(ROOT, path.join(OUT, 'salon-info-sheet.csv')) + ': ' + (rows.length - 1) + ' rows');

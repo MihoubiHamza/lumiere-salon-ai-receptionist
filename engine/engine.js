@@ -6,31 +6,44 @@
 // The engine is a resumable state machine. n8n drives it in a loop:
 //   Decide -> (http | sleep | done) -> Calendar API / Wait -> Decide ...
 // Every call to step() returns the next action; all state is plain JSON.
-function createEngine(CFG, CONF) {
+function createEngine(CFG, CONF, Z) {
   'use strict';
   // CONF = createConfirm() (engine/confirm.js). Without it no confirmed change can run (fail closed).
-  const OFF = CFG.TZ_OFFSET_MIN * 60000;
+  // Z = createZone(CFG.TIMEZONE, DateTime) (engine/zone.js): the salon's IANA time zone. Every
+  // wall-clock time, day boundary and calendar offset goes through it (days can be 23 or 25
+  // hours long). Without a working zone for CFG.TIMEZONE no booking, change or cancellation
+  // runs: it refuses before any calendar read or write (fail closed).
+  const ZOK = !!(Z && Z.ok === true && Z.tz === CFG.TIMEZONE && typeof Z.parts === 'function');
   const API = 'https://www.googleapis.com/calendar/v3/calendars/';
   const B32 = '0123456789abcdefghijklmnopqrstuv';
-  const DAY = 86400000;
 
   const pad = (n, w = 2) => String(n).padStart(w, '0');
-  const OFFSTR = (CFG.TZ_OFFSET_MIN >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(CFG.TZ_OFFSET_MIN) / 60)) + ':' + pad(Math.abs(CFG.TZ_OFFSET_MIN) % 60);
   const toMin = (t) => { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); };
   const WORK_START_MIN = toMin(CFG.WORK_START);
   const WORK_END_MIN = toMin(CFG.WORK_END);
 
   // ---------------------------------------------------------------- time
-  function lp(ms) {
-    const d = new Date(ms + OFF);
-    return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), wd: d.getUTCDay() };
+  function zone() {
+    if (!ZOK) throw new Error('engine: the salon time zone ' + CFG.TIMEZONE + ' is not available (' + ((Z && Z.error) || 'no zone helper') + ')');
+    return Z;
   }
+  // Wall-clock fields of an instant in the salon zone (wd: 0 = Sunday ... 6 = Saturday).
+  const lp = (ms) => zone().parts(ms);
   const ymd = (ms) => { const p = lp(ms); return p.y + '-' + pad(p.mo) + '-' + pad(p.d); };
   const hm = (ms) => { const p = lp(ms); return pad(p.h) + ':' + pad(p.mi); };
   const fmtLocal = (ms) => ymd(ms) + ' ' + hm(ms);
-  const isoLocal = (ms) => ymd(ms) + 'T' + hm(ms) + ':' + pad(lp(ms).s) + OFFSTR;
-  const localMs = (y, mo, d, h, mi, s) => Date.UTC(y, mo - 1, d, h || 0, mi || 0, s || 0) - OFF;
-  const dayStart = (ms) => { const p = lp(ms); return localMs(p.y, p.mo, p.d); };
+  // Google Calendar dateTime with the offset in force at THAT moment (+00:00 / +01:00 in London).
+  const isoLocal = (ms) => ymd(ms) + 'T' + hm(ms) + ':' + pad(lp(ms).s) + zone().offStr(ms);
+  // Wall clock -> instant: { ms } for exactly one instant, else { error: 'nonexistent' | 'ambiguous' }.
+  const wallMs = (y, mo, d, h, mi, s) => zone().toMs(y, mo, d, h, mi, s);
+  // Calendar-day window [start, next start) of a date { y, mo, d } or of the local day of an instant.
+  const dayStartOf = (dt) => zone().dayStart(dt.y, dt.mo, dt.d);
+  const dayEndOf = (dt) => zone().nextDayStart(dt.y, dt.mo, dt.d);
+  const dayStart = (ms) => dayStartOf(lp(ms));
+  const dayEnd = (ms) => dayEndOf(lp(ms));
+  // Closing time (WORK_END) on the local day of an instant, or of a date.
+  const closeOfDay = (dt) => zone().atMinute(dt.y, dt.mo, dt.d, WORK_END_MIN, 'close');
+  const closeOf = (ms) => closeOfDay(lp(ms));
 
   function parseYmd(v) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? '' : v).trim());
@@ -46,18 +59,26 @@ function createEngine(CFG, CONF) {
   }
   // Local wall-clock 'YYYY-MM-DDTHH:mm[:ss]' (salon timezone). An explicit
   // offset/Z is honoured if the caller supplies one anyway.
-  function parseDateTime(v) {
+  // -> { ms } or { error: 'invalid' | 'nonexistent' | 'ambiguous', date, time }
+  function parseLocal(v) {
     const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(String(v == null ? '' : v).trim());
-    if (!m) return NaN;
+    if (!m) return { error: 'invalid' };
     const dt = parseYmd(m[1]); const t = parseHm(m[2]);
     const sec = m[3] ? +m[3] : 0;
-    if (!dt || !t || sec > 59) return NaN;
+    if (!dt || !t || sec > 59) return { error: 'invalid' };
     if (m[4]) {
       let off = 0;
       if (m[4].toUpperCase() !== 'Z') { const o = /^([+-])(\d{2}):?(\d{2})$/.exec(m[4]); off = (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]); }
-      return Date.UTC(dt.y, dt.mo - 1, dt.d, t.h, t.mi, sec) - off * 60000;
+      return { ms: Date.UTC(dt.y, dt.mo - 1, dt.d, t.h, t.mi, sec) - off * 60000 };
     }
-    return localMs(dt.y, dt.mo, dt.d, t.h, t.mi, sec);
+    const r = wallMs(dt.y, dt.mo, dt.d, t.h, t.mi, sec);
+    return r.error ? { error: r.error, date: dt.text, time: t.text } : { ms: r.ms };
+  }
+  const parseDateTime = (v) => { const r = parseLocal(v); return r.error ? NaN : r.ms; };
+  // A local time that the clock change skips or repeats: never booked or moved to (no silent shift).
+  function clockRule(err, date, time, verb) {
+    if (err === 'nonexistent') return R('NONEXISTENT_TIME', 'NONEXISTENT_TIME: ' + time + ' on ' + date + ' does not exist in the salon\'s time zone (the clocks go forward at that moment, so that time is skipped). Nothing was ' + verb + '. Tell the customer plainly that the clocks change at that time and ask them to choose another time.');
+    return R('AMBIGUOUS_TIME', 'AMBIGUOUS_TIME: ' + time + ' on ' + date + ' happens twice in the salon\'s time zone (the clocks go back at that moment), so it cannot be booked safely. Nothing was ' + verb + '. Tell the customer plainly that the clocks change at that time and ask them to choose another time.');
   }
 
   // ---------------------------------------------------------------- misc
@@ -208,8 +229,8 @@ function createEngine(CFG, CONF) {
     if (!ev || ev.status === 'cancelled' || !ev.start || ev.start.dateTime || !ev.start.date || ev.transparency === 'transparent') return null;
     const a = parseYmd(ev.start.date), b = parseYmd(ev.end && ev.end.date);
     if (!a) return null;
-    const s = localMs(a.y, a.mo, a.d);
-    return { id: ev.id, s, e: b ? localMs(b.y, b.mo, b.d) : s + DAY, allDay: true };
+    const s = dayStartOf(a);
+    return { id: ev.id, s, e: b ? dayStartOf(b) : dayEndOf(a), allDay: true };
   }
   const latestJournal = (journal) => { const l = {}; for (const x of (journal || []).slice().sort((a, b) => a.at - b.at)) l[x.i] = x; return l; };
   // Conservative busy view: every listed event PLUS every interval the bot
@@ -297,8 +318,9 @@ function createEngine(CFG, CONF) {
     return null;
   }
   // Salon services have different lengths: the WHOLE appointment must end by closing time.
+  // The closing time is taken on the appointment's own local day (never "midnight + N hours").
   function endRule(st, en, verb) {
-    if (en <= dayStart(st) + WORK_END_MIN * 60000) return null;
+    if (en <= closeOf(st)) return null;
     return R('OUTSIDE_HOURS', 'OUTSIDE_HOURS: an appointment of ' + Math.round((en - st) / 60000) + ' minutes starting at ' + hm(st) + ' on ' + ymd(st) + ' would end at ' + hm(en) + ', after the salon closes (' + CFG.WORK_END + '). Nothing was ' + verb + '. Offer an earlier start time so the service ends by ' + CFG.WORK_END + '.');
   }
 
@@ -552,7 +574,9 @@ function createEngine(CFG, CONF) {
     // The length comes ONLY from the catalogue: any end time / duration a caller sends is ignored.
     const sv = resolveServices(c.service_keys);
     if (sv.error) return DONE(s, sv.error);
-    const st = parseDateTime(c.start_datetime);
+    const pt = parseLocal(c.start_datetime);
+    if (pt.error === 'nonexistent' || pt.error === 'ambiguous') return DONE(s, clockRule(pt.error, pt.date, pt.time, 'booked'));
+    const st = pt.error ? NaN : pt.ms;
     if (!Number.isFinite(st)) {
       return DONE(s, R('INVALID_INPUT', 'INVALID_INPUT: The appointment start time is missing or invalid. Ask the customer to confirm the exact date and time, then call this tool again.'));
     }
@@ -563,6 +587,13 @@ function createEngine(CFG, CONF) {
     const phone = cu.error ? '' : cu.phone;
     if (!summary) return DONE(s, R('INVALID_INPUT', 'INVALID_INPUT: The appointment title (customer name + service) is missing. Collect it and call this tool again.'));
     if (!isChannelKey(cu) && phone.length < 9) return DONE(s, R('INVALID_INPUT', 'INVALID_INPUT: No valid contact phone number for this booking - nothing was booked.'));
+    // Messenger / Instagram never reveal a number: the notes must carry the full mobile number the
+    // customer typed ("Tel: <number>", 9 to 15 digits). Live tests (2026-12-01): the AI booked with "0555 12".
+    if (isChannelKey(cu)) {
+      const tel = /\bTel:\s*([+(]?\d[\d\s().\/-]{0,30})/i.exec(String(c.notes == null ? '' : c.notes));
+      const n = tel ? digits(tel[1]).length : 0;
+      if (n < 9 || n > 15) return DONE(s, R('PHONE_REQUIRED', 'PHONE_REQUIRED: Nothing was booked. The notes must start with "Tel: " and the customer\'s full mobile number as they typed it (9 to 15 digits, ideally with the country code). Ask the customer for their full mobile number (if they gave an incomplete one, say so), then call this tool again.'));
+    }
     const rule = slotRule(st, now, 'booked') || endRule(st, en, 'booked');
     if (rule) return DONE(s, rule);
     const idn = isChannelKey(cu) ? keyIdnOf(cu, 'chat', false) : idnOf(phone, 'chat', false);
@@ -571,7 +602,7 @@ function createEngine(CFG, CONF) {
     s.b = { s: st, e: en, summary, phone, hdr, svc: svcFields(sv), svcText: sv.text, notes: String(c.notes == null ? '' : c.notes), idn, k: idn.k, sh: fnv(normName(summary)), ins: 0, chk: 0, rb: 0, gone: [] };
     return lockStart(s, 'B.list', now);
   };
-  H['B.list'] = (s) => { const a = dayStart(s.b.s); return listStart(s, 'day', a, a + DAY, 'B.decide'); };
+  H['B.list'] = (s) => listStart(s, 'day', dayStart(s.b.s), dayEnd(s.b.s), 'B.decide');
   H['B.decide'] = (s) => {
     const b = s.b; const j = s.L.held.st.j || [];
     const latest = latestJournal(j);
@@ -681,14 +712,16 @@ function createEngine(CFG, CONF) {
       sv = resolveServices(nkRaw);
       if (sv.error) return DONE(s, R(sv.error.status, sv.error.message.replace(/(n|N)othing was checked or booked/, '$1othing was checked or changed')));
     }
-    const newS = localMs(nd.y, nd.mo, nd.d, nt.h, nt.mi);
+    const nw = wallMs(nd.y, nd.mo, nd.d, nt.h, nt.mi);
+    if (nw.error) return DONE(s, clockRule(nw.error, nd.text, nt.text, 'changed'));
+    const newS = nw.ms;
     const rule = slotRule(newS, now, 'changed');
     if (rule) return DONE(s, rule);
     s.x = { odate: od.text, ot: ot ? ot.text : '', newS, idn, sv: sv ? { keys: sv.keys, counted: sv.counted, minutes: sv.minutes, label: sv.label, labels: sv.labels, text: sv.text, fields: svcFields(sv) } : null, newSummary: cleanSummary(c.new_summary), newDesc: String(c.new_description == null ? '' : c.new_description).trim(), phone: digits(c.phone_number), ck: idn.ck || '', relist: 0, put: 0, rb: 0 };
     return lockStart(s, 'S.list', now);
   };
-  H['S.list'] = (s) => { const d = parseYmd(s.x.odate); const a = localMs(d.y, d.mo, d.d); return listStart(s, 'old', a, a + DAY, 'S.list2'); };
-  H['S.list2'] = (s) => { const a = dayStart(s.x.newS); return listStart(s, 'new', a, a + DAY, 'S.decide'); };
+  H['S.list'] = (s) => { const d = parseYmd(s.x.odate); return listStart(s, 'old', dayStartOf(d), dayEndOf(d), 'S.list2'); };
+  H['S.list2'] = (s) => listStart(s, 'new', dayStart(s.x.newS), dayEnd(s.x.newS), 'S.decide');
   H['S.decide'] = (s) => {
     const x = s.x; const j = s.L.held.st.j || [];
     const cands = matchView(s.lists.old, j).filter((m) => ymd(m.s) === x.odate && timeOk(m, x.ot) && idMatch(m, x.idn));
@@ -860,7 +893,7 @@ function createEngine(CFG, CONF) {
     s.c = { date: d.text, t: t ? t.text : '', idn, relist: 0, del: 0 };
     return lockStart(s, 'C.list', now);
   };
-  H['C.list'] = (s) => { const d = parseYmd(s.c.date); const a = localMs(d.y, d.mo, d.d); return listStart(s, 'day', a, a + DAY, 'C.decide'); };
+  H['C.list'] = (s) => { const d = parseYmd(s.c.date); return listStart(s, 'day', dayStartOf(d), dayEndOf(d), 'C.decide'); };
   H['C.decide'] = (s) => {
     const x = s.c; const j = s.L.held.st.j || [];
     const cands = matchView(s.lists.day, j).filter((m) => ymd(m.s) === x.date && timeOk(m, x.t) && idMatch(m, x.idn));
@@ -1056,8 +1089,7 @@ function createEngine(CFG, CONF) {
     }
     s.x = { id: rec.ev, full: ev, orig: { summary: ev.summary, description: ev.description, start: ev.start, end: ev.end, s: rec.os, e: rec.oe },
       newS: rec.ns, newE: rec.ne, idn: { k: rec.k }, newSummary: rec.nsum || '', newDesc: rec.ndesc || '', newSvc: rec.nsf || '', phone: digits(s.ctx.phone_number), ck: isChannelKey(customerCtx(s.ctx)) ? customerCtx(s.ctx).key : '', odate: ymd(rec.os), ot: hm(rec.os), relist: 9, put: 0, rb: 0 };
-    const a = dayStart(rec.ns);
-    return listStart(s, 'new', a, a + DAY, 'X.slot');
+    return listStart(s, 'new', dayStart(rec.ns), dayEnd(rec.ns), 'X.slot');
   };
   // The confirmed new time must still be valid and free at the moment of writing.
   H['X.slot'] = (s, r, now) => {
@@ -1271,15 +1303,24 @@ function createEngine(CFG, CONF) {
     return DONE(s, R('ERROR', 'rate limit: could not update counter (' + (r && r.statusCode) + ')'));
   };
 
+  // ================================================================ time zone unavailable
+  // Booking, changing and cancelling need the salon's time zone for every time they read or
+  // write. Without it they stop here, before any lock, calendar read or write.
+  H['Z.fail'] = (s) => {
+    if (s.ctx && s.ctx.confirm_id) return DONE(s, invalid('no_time_zone'));
+    return DONE(s, R('ERROR', 'ERROR: The salon time zone is not available to the booking system, so NOTHING was ' + VERB[s.op] + '. Never tell the customer it succeeded. Apologize briefly and call Escalate_to_Staff.'));
+  };
+
   // ================================================================ driver
   const START = { book: 'B.start', reschedule: 'S.start', cancel: 'C.start', chatAcquire: 'CA.start', chatRelease: 'CR.get', rateHit: 'RL.start' };
+  const NEEDS_ZONE = { book: 1, reschedule: 1, cancel: 1 };
   function init(op, ctx, now, execId, rnd) {
     if (!START[op]) throw new Error('engine: unknown op ' + op);
     const c = ctx || {};
     const chat = op === 'chatAcquire' || op === 'chatRelease';
     return {
       // A cancel/reschedule call carrying a confirmation id is an EXECUTE call (confirmation gate).
-      v: 1, op, ctx: c, phase: (op === 'cancel' || op === 'reschedule') && c.confirm_id ? 'X.start' : START[op], step: 0, rt: {}, lists: {},
+      v: 1, op, ctx: c, phase: NEEDS_ZONE[op] && !ZOK ? 'Z.fail' : (op === 'cancel' || op === 'reschedule') && c.confirm_id ? 'X.start' : START[op], step: 0, rt: {}, lists: {},
       t0: now, deadline: now + (op === 'rateHit' ? (CFG.RATE_MAX_MS || 20000) : chat ? CFG.CHAT_MAX_WAIT_MS : CFG.OP_DEADLINE_MS),
       token: c.token || ('e' + String(execId == null ? '' : execId) + '_' + randId(rnd, '', 8)),
     };
@@ -1307,7 +1348,8 @@ function createEngine(CFG, CONF) {
   }
   return {
     init, step,
-    _t: { parseDateTime, parseYmd, parseHm, fmtLocal, isoLocal, localMs, ymd, hm, slotRule, endRule, identity, busyView, matchView, phoneMatches, allDayBlock, normPhone, chatLockId: chatLockIdFor, customerOf, customerCtx, ownerKeyOf, cls, lp, resolveServices, normSvc, svcFields, svcLineOf },
+    zoneOk: ZOK,
+    _t: { parseDateTime, parseLocal, parseYmd, parseHm, fmtLocal, isoLocal, wallMs, dayStartOf, dayEndOf, dayStart, dayEnd, closeOfDay, clockRule, ymd, hm, slotRule, endRule, identity, busyView, matchView, phoneMatches, allDayBlock, normPhone, chatLockId: chatLockIdFor, customerOf, customerCtx, ownerKeyOf, cls, lp, resolveServices, normSvc, svcFields, svcLineOf },
   };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { createEngine };

@@ -5,18 +5,20 @@ const H = require('./lib/harness');
 const { test, runTests } = require('./lib/t');
 const { createEngine } = require(path.join(H.ROOT, 'engine', 'engine.js'));
 const CFG = H.CFG;
-const E = createEngine(CFG)._t;
+const E = createEngine(CFG, null, H.zone())._t;
 const NOW = H.START; // Mon 2026-10-05 08:00 local
 
-test('U1 local date-time parsing (Africa/Algiers, UTC+1, no DST)', () => {
-  assert.strictEqual(E.parseDateTime('2026-10-06T10:00:00'), Date.parse('2026-10-06T09:00:00Z'));
-  assert.strictEqual(E.parseDateTime('2026-10-06T10:00'), Date.parse('2026-10-06T09:00:00Z'));
-  assert.strictEqual(E.parseDateTime('2026-10-06 9:30'), Date.parse('2026-10-06T08:30:00Z'));
-  assert.strictEqual(E.parseDateTime('2026-10-06T10:00:00Z'), Date.parse('2026-10-06T10:00:00Z'));
-  assert.strictEqual(E.parseDateTime('2026-10-06T10:00:00+02:00'), Date.parse('2026-10-06T08:00:00Z'));
-  for (const bad of ['2026-02-30T10:00', '2026-10-06T24:00', '2026-10-06T10:60', '06/10/2026 10:00', '', null, undefined, 'tomorrow 10h']) assert.ok(Number.isNaN(E.parseDateTime(bad)), String(bad));
-  // Europe's DST switch weekends do not move Algerian wall-clock times
-  for (const d of ['2026-03-29', '2026-10-25']) assert.strictEqual(E.isoLocal(E.parseDateTime(d + 'T10:00')), d + 'T10:00:00+01:00');
+test('U1 local date-time parsing (Africa/Algiers: UTC+1 all year, through the IANA zone)', () => {
+  // Always Africa/Algiers here, whichever build profile runs the suite (tests/timezone.test.js covers London).
+  const EA = createEngine(Object.assign({}, CFG, { TIMEZONE: 'Africa/Algiers' }), null, H.zone('Africa/Algiers'))._t;
+  assert.strictEqual(EA.parseDateTime('2026-10-06T10:00:00'), Date.parse('2026-10-06T09:00:00Z'));
+  assert.strictEqual(EA.parseDateTime('2026-10-06T10:00'), Date.parse('2026-10-06T09:00:00Z'));
+  assert.strictEqual(EA.parseDateTime('2026-10-06 9:30'), Date.parse('2026-10-06T08:30:00Z'));
+  assert.strictEqual(EA.parseDateTime('2026-10-06T10:00:00Z'), Date.parse('2026-10-06T10:00:00Z'));
+  assert.strictEqual(EA.parseDateTime('2026-10-06T10:00:00+02:00'), Date.parse('2026-10-06T08:00:00Z'));
+  for (const bad of ['2026-02-30T10:00', '2026-10-06T24:00', '2026-10-06T10:60', '06/10/2026 10:00', '', null, undefined, 'tomorrow 10h']) assert.ok(Number.isNaN(EA.parseDateTime(bad)), String(bad));
+  // Europe's DST switch weekends do not move Algerian wall-clock times (Algeria has no DST)
+  for (const d of ['2026-03-29', '2026-10-25']) assert.strictEqual(EA.isoLocal(EA.parseDateTime(d + 'T10:00')), d + 'T10:00:00+01:00');
 });
 
 test('U2 business rules identical to Check_Availability (salon hours Mon-Sat, closed Sunday, closing time, past)', () => {
@@ -37,11 +39,11 @@ test('U2 business rules identical to Check_Availability (salon hours Mon-Sat, cl
   assert.strictEqual(end('2026-10-06T18:30', 30), 'OK');
   assert.strictEqual(end('2026-10-06T18:30', 45), 'OUTSIDE_HOURS');
   // The weekly-closing-day branch also works for another day, or open every day.
-  const Ec = createEngine(Object.assign({}, CFG, { CLOSED_WEEKDAY: 5 }))._t;
+  const Ec = createEngine(Object.assign({}, CFG, { CLOSED_WEEKDAY: 5 }), null, H.zone())._t;
   const rc = (s) => { const x = Ec.slotRule(Ec.parseDateTime(s), NOW, 'booked'); return x ? x.status : 'OK'; };
   assert.strictEqual(rc('2026-10-09T10:00'), 'CLOSED_DAY');
   assert.strictEqual(rc('2026-10-11T10:00'), 'OK');
-  const Eo = createEngine(Object.assign({}, CFG, { CLOSED_WEEKDAY: -1 }))._t;
+  const Eo = createEngine(Object.assign({}, CFG, { CLOSED_WEEKDAY: -1 }), null, H.zone())._t;
   assert.strictEqual(Eo.slotRule(Eo.parseDateTime('2026-10-11T10:00'), NOW, 'booked'), null);
 });
 
@@ -87,7 +89,7 @@ test('U5 journal views: busy view is conservative, match view applies the bot\'s
 });
 
 test('U6 engine refuses to continue after done and on unknown phases', () => {
-  const eng = createEngine(CFG);
+  const eng = createEngine(CFG, null, H.zone());
   const s = eng.init('book', { start_datetime: '2026-10-09T23:00', service_keys: 'mens_cut', summary: 'x', phone_number: '213555000001' }, NOW, '1', Math.random);
   const out = eng.step(s, null, NOW, Math.random);
   assert.strictEqual(out.action.type, 'done');
@@ -175,28 +177,33 @@ test('U11 appointment ownership: "Customer: <key>" belongs to that key only; leg
   assert.strictEqual(E.phoneMatches(ev('Phone: 213555123456. Notes: Customer: ' + IGK), ig), false);
 });
 
-test('U12 Book writes the owner field per channel: WhatsApp unchanged ("Phone:"), Messenger / Instagram "Customer: <key>", no phone needed', async () => {
+test('U12 Book writes the owner field per channel: WhatsApp unchanged ("Phone:"), Messenger / Instagram "Customer: <key>" plus a full mobile number in the notes', async () => {
   const env = H.makeEnv({ seed: 77 });
   const slot = (t, extra) => Object.assign({ start_datetime: '2026-10-06T' + t + ':00', service_keys: 'mens_cut', summary: 'Lina - Haircut', notes: 'Lina' }, extra);
   const r = await H.runAll(env, [async () => [
     await H.callTool(env, 'book', slot('10:00', { phone_number: '213555123456', customer_key: 'wa:213555123456' })),
-    await H.callTool(env, 'book', slot('11:00', { phone_number: '', customer_key: IGK })),
+    await H.callTool(env, 'book', slot('11:00', { phone_number: '', customer_key: IGK, notes: 'Instagram - Tel: +213 555 12 34 56 | Lina' })),
     await H.callTool(env, 'book', slot('12:00', { phone_number: '213555123456', customer_key: 'ig:1:2' })),
     await H.callTool(env, 'book', slot('13:00', { phone_number: '213555123456' })),
+    // Messenger / Instagram: the notes must carry the customer's full mobile number (9-15 digits).
+    await H.callTool(env, 'book', slot('14:00', { phone_number: '', customer_key: IGK, notes: 'Instagram - Tel: 0555 12 | Lina' })),
+    await H.callTool(env, 'book', slot('15:00', { phone_number: '', customer_key: IGK, notes: 'Instagram | Lina' })),
+    await H.callTool(env, 'book', slot('16:00', { phone_number: '', customer_key: IGK, notes: 'Instagram - Tel: +44 7700 900123 4567 89 | Lina' })),
   ]]);
-  const [wa, ig, bad, legacy] = r[0];
+  const [wa, ig, bad, legacy, shortTel, noTel, longTel] = r[0];
   assert.ok(/^SUCCESS/.test(wa.result) && /^SUCCESS/.test(ig.result) && /^SUCCESS/.test(legacy.result), wa.result + ' / ' + ig.result + ' / ' + legacy.result);
   assert.ok(/^ERROR/.test(bad.result), 'invalid key fails closed: ' + bad.result);
+  for (const x of [shortTel, noTel, longTel]) assert.ok(/^PHONE_REQUIRED: Nothing was booked/.test(x.result), x.result);
   const d = env.cal.events(CFG.CALENDAR_ID).map((x) => x.description).sort();
   // Owner field first (unchanged), then the service line written by the engine from the catalogue.
-  const SV = '. Service: Men\'s haircut | Keys: mens_cut | Duration: 30 min. Notes: Lina';
-  assert.deepStrictEqual(d, ['Customer: ' + IGK + SV, 'Phone: 213555123456' + SV, 'Phone: 213555123456' + SV]);
+  const SV = '. Service: Men\'s haircut | Keys: mens_cut | Duration: 30 min. Notes: ';
+  assert.deepStrictEqual(d, ['Customer: ' + IGK + SV + 'Instagram - Tel: +213 555 12 34 56 | Lina', 'Phone: 213555123456' + SV + 'Lina', 'Phone: 213555123456' + SV + 'Lina']);
 });
 
 // ---------------------------------------------------------------- 2026-11-25: atomic counters, completed-action record
 // Drives the real engine against the fake Google Calendar, like the Engine nodes do in n8n.
 async function drive(env, op, ctx, execId) {
-  const eng = createEngine(CFG);
+  const eng = createEngine(CFG, null, H.zone());
   const rnd = () => env.sim.rand(0, 1);
   let s = eng.init(op, ctx, env.sim.now, execId, rnd), resp = null;
   for (let i = 0; i < 5000; i++) {

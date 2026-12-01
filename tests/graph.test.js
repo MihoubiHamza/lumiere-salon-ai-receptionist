@@ -7,7 +7,8 @@ const { test, runTests } = require('./lib/t');
 const { ROOT, FILES, CFG } = require('./lib/harness');
 const build = require(path.join(ROOT, 'tools', 'build-workflows.js'));
 
-const load = (k) => JSON.parse(fs.readFileSync(path.join(ROOT, FILES[k]), 'utf8'));
+const OUT = require('./lib/harness').OUT_ROOT; // this configuration's generated workflows
+const load = (k) => JSON.parse(fs.readFileSync(path.join(OUT, FILES[k]), 'utf8'));
 const ALL = Object.keys(FILES);
 function* strings(o, p) {
   if (typeof o === 'string') { yield [p, o]; return; }
@@ -133,7 +134,7 @@ test('G10 engine code embedded in every workflow is identical to engine/engine.j
 
 test('G11 build is idempotent and the committed JSON is up to date', () => {
   const out = build.build();
-  for (const k of ALL) assert.strictEqual(JSON.stringify(out[k], null, 2) + '\n', fs.readFileSync(path.join(ROOT, FILES[k]), 'utf8'), k + ' is not what the build produces - run node tools/build-workflows.js');
+  for (const k of ALL) assert.strictEqual(JSON.stringify(out[k], null, 2) + '\n', fs.readFileSync(path.join(OUT, FILES[k]), 'utf8'), k + ' is not what the build produces - run node tools/build-workflows.js');
 });
 
 test('G12 every generated Code node compiles (syntax check of the exact embedded code)', () => {
@@ -226,7 +227,7 @@ test('G18 lookups of a node with an error output are pinned to output 0 (n8n wou
   const files = [FILES.main, 'Lumiere Messenger AI Agent.json', path.join('website-demo', 'Lumiere Salon - Website Demo.json')];
   let pinned = 0;
   for (const f of files) {
-    const w = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8'));
     const errOut = new Set(w.nodes.filter((n) => n.onError === 'continueErrorOutput').map((n) => n.name));
     for (const n of w.nodes) {
       const t = JSON.stringify(n.parameters);
@@ -243,7 +244,7 @@ test('G18 lookups of a node with an error output are pinned to output 0 (n8n wou
 test('G19 a failed handoff-sheet read never ALSO continues to the normal reply (WhatsApp + Messenger)', () => {
   // Found live: "Always Output Data" + error output -> n8n runs BOTH branches when the read fails.
   for (const f of [FILES.main, 'Lumiere Messenger AI Agent.json']) {
-    const w = JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+    const w = JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8'));
     for (const n of w.nodes.filter((x) => x.alwaysOutputData && x.onError === 'continueErrorOutput')) {
       const next = ((w.connections[n.name] || {}).main || [])[0] || [];
       assert.ok(next.length, f + ' / ' + n.name + ' has a main output');
