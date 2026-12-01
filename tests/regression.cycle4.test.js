@@ -252,6 +252,7 @@ test('Z13 a booking months ahead is found again (lookup covers 365 days, live bu
   for (const f of ['Lumiere WhatsApp AI Agent (Cohere Transcribe).json', 'Lumiere Messenger AI Agent.json', 'Lumiere Instagram AI Agent.json', path.join('website-demo', 'Lumiere Salon - Website Demo.json')]) {
     const s = JSON.stringify(JSON.parse(fs.readFileSync(path.join(H.OUT_ROOT, f), 'utf8')));
     assert.ok(s.indexOf('do not understand French') >= 0 && !/next 90 days|up to 90 days/.test(s), f);
+    assert.ok(s.indexOf('means its NEXT occurrence') >= 0 && s.indexOf('never refuse a date as') >= 0, f + ': a date without a year is its next occurrence');
   }
 });
 

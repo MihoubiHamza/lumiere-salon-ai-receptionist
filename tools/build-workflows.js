@@ -1095,7 +1095,8 @@ const SALON_SITUATIONS_BLOCK = '## EVERYDAY SALON SITUATIONS (how real customers
   '- What a service includes: only what SERVICES & PRICES says (for example "blow-dry included"). If it says nothing, say the stylist will explain the details at the salon - never describe steps or extras yourself.\n' +
   '- Off-topic requests (poems, homework, general questions, other businesses): in one friendly line, say you can only help with the salon, and do not do the task.\n' +
   '- "Thanks", "ok", "see you", "👍" after something was agreed: reply in one short warm line (no new questions, no repeating the whole booking).\n' +
-  '- A customer who goes quiet in the middle of a booking and comes back later: check again before confirming any time (times can be taken meanwhile).\n\n';
+  '- A customer who goes quiet in the middle of a booking and comes back later: check again before confirming any time (times can be taken meanwhile).\n' +
+  '- A date without a year ("le 1er juin", "June 1st", "el 1 de junio") means its NEXT occurrence: if that day has already passed this year, it is next year - never call it a past date. Dates up to ' + FIND_AHEAD_DAYS + ' days ahead can be booked: never refuse a date as "too far" yourself - call Check_Availability and follow its result.\n\n';
 
 // Maghrebi Arabic (Darija), all profiles (owner's policy 2026-12-01): understood in either script, alone or
 // mixed with French, but NEVER written - French by default. Modern Standard Arabic stays for customers who write it.
