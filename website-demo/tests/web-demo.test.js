@@ -1057,7 +1057,7 @@ test('RL7 counters hold only hashed keys and counts: no session id, IP or messag
 // The language line the AI gets for each message (detection only - simulated, no real model).
 const LL = {
   maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect, in Arabic or Latin letters, possibly mixed with French) - understand it, but reply in professional French, never in the dialect',
-  arabic: 'Arabic letters - reply in clear Modern Standard Arabic',
+  arabic: 'Arabic letters - if this message is Modern Standard Arabic, reply in clear Modern Standard Arabic; if it is the Maghrebi dialect',
   french: 'French - reply in French.', spanish: 'Spanish - reply in natural, standard Spanish.', english: 'English - reply in English.',
 };
 test('L1 language line: the Algerian, Moroccan and Tunisian dialect (both scripts, mixed with French) is recognised and answered in French; Modern Standard Arabic, French, Spanish, English keep their own language', async () => {
@@ -1070,6 +1070,7 @@ test('L1 language line: the Algerian, Moroccan and Tunisian dialect (both script
     ['wesh, je voudrais un rdv ghedwa, kayen?', 'maghrebi'], // French mixed with dialect
     ['السلام عليكم، كاين موعد غدوة العشية؟', 'maghrebi'], // Algerian, Arabic letters
     ['بغيت ندير موعد للمانيكير، واش كاين شي بلاصة دابا؟', 'maghrebi'], // Moroccan, Arabic letters
+    ['وا عافاك، 15:00 واعرة.', 'maghrebi'], // Moroccan reply with no other marker (real-model test P11, 2026-12-01)
     ['مرحبا، أريد حجز موعد لقص الشعر يوم الثلاثاء من فضلك', 'arabic'], // Modern Standard Arabic stays Modern Standard Arabic
     ['bonjour je voudrais un rdv samedi pour une coupe, wakha?', 'maghrebi'], // one dialect word in a French message: French reply either way
     ['bjr vous avez une dispo mercredi pour un brushing ?', 'french'],

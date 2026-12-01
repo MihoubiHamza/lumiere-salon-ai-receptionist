@@ -402,7 +402,7 @@ const LINES = {
   english: 'English - reply in English.',
   french: 'French - reply in French.',
   spanish: 'Spanish - reply in natural, standard Spanish.',
-  arabic: 'Arabic letters - reply in clear Modern Standard Arabic.',
+  arabic: 'Arabic letters - if this message is Modern Standard Arabic, reply in clear Modern Standard Arabic; if it is the Maghrebi dialect, or the visitor has been writing the dialect in this conversation, reply in professional French (unless they asked for Modern Standard Arabic).',
   maghrebi: 'Maghrebi Arabic (Algerian / Moroccan / Tunisian dialect, in Arabic or Latin letters, possibly mixed with French) - understand it, but reply in professional French, never in the dialect (unless the visitor asked for English, Spanish or Modern Standard Arabic).',
   '': 'no clear language in this message (e.g. "ok") - keep the language of the conversation so far; if this is the first message, use ' + site + '.',
 };

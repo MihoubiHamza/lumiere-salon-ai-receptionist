@@ -98,9 +98,11 @@ function createConfirm() {
     'mlih', 'mzyan', 'mezyan', 'sahit', 'khti', 'khouya', 'wakha', 'waxa', 'ewa', 'labas', 'rani', 'raki', 'kifach', 'kifash', 'imta', 'wa9tach',
     'waqtach', 'lwa9t', 'machi', 'walo', 'smiti', 'smiyti', 'barcha', 'tawa', 'nchoufek', 'ntsena', 'bsaha', 'yaatik', 'ya3tik', 'mabghitch',
     'dyal', 'dial', 'ta3', 'nta3', 'blasa', 'blassa', 'bach', 'kifah', 'aslema', 'famma', '3afak', 'chokran',
-    '3la', '3and', '3andi', '3endi', '3ndi', '3lach', '3lah', '7ta', '7na', '9bel', '3ad']); // a word that STARTS with 3/7/9 is listed here: a pattern would also match "3pm" or "7th"
+    '3la', '3and', '3andi', '3endi', '3ndi', '3lach', '3lah', '7ta', '7na', '9bel', '3ad',
+    'afak', 'wa3er', 'wa3ra', 'kidayer', 'kidayra', 'bsah', 'chkoun', 'chkon']); // a word that STARTS with 3/7/9 is listed here: a pattern would also match "3pm" or "7th"
   const DZ_ARABIC = new Set(['كاين', 'كاينة', 'كاينه', 'واش', 'بغيت', 'غدوة', 'غدوه', 'شحال', 'بزاف', 'مزيان', 'صحيت', 'ختي', 'خويا', 'وخا', 'راني',
-    'كيفاش', 'وقتاش', 'دابا', 'ماشي', 'والو', 'برشا', 'نتلاقاو', 'ديال', 'تاع', 'نتاع', 'بلاصة', 'بلاصه', 'هاني', 'باش', 'نلغي', 'تاعي', 'تاعك']);
+    'كيفاش', 'وقتاش', 'دابا', 'ماشي', 'والو', 'برشا', 'نتلاقاو', 'ديال', 'تاع', 'نتاع', 'بلاصة', 'بلاصه', 'هاني', 'باش', 'نلغي', 'تاعي', 'تاعك',
+    'عافاك', 'واعر', 'واعرة', 'واعره', 'علاش', 'شكون', 'كيداير', 'كيدايرة', 'فين', 'بصح', 'نتا', 'نتي']);
   // Arabizi: a 3 / 7 / 9 standing for ع / ح / ق between letters ("m3ak", "sa7a", "wa9t").
   const ARABIZI = /(^|[^a-z0-9])[a-z]+[379][a-z]+(?![a-z0-9])/i;
   function isMaghrebi(message) {

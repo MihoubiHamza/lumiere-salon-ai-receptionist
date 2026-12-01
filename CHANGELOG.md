@@ -16,7 +16,12 @@ Owner's policy: Yasmine understands the Algerian, Moroccan and Tunisian dialects
   - Instagram: Whisper large-v3 with auto-detect already runs. Whether it transcribes the dialect usably is untested (real recordings and a paid call needed).
   - Website: text only.
 - **Tests (simulated: scripted AI and mocked transcription, no real model):** D3 (Yes/No question in French for the dialect in both scripts and mixed with French, Modern Standard Arabic for Modern Standard Arabic); Z8 (the guard refuses dialect / Arabizi replies, also one word in French, and lets French, Modern Standard Arabic, English with "3pm" / "3rd" and Spanish through); Z9 (WhatsApp, Messenger, Instagram and website files of the active profile carry the rule, the reminder and the guard); Z10 (dialect messages reach the AI with the French rule; Modern Standard Arabic, Spanish and English keep theirs); IV4b (a MOCKED dialect voice transcript on Instagram reaches the AI; the server question is French); web L1 / L2 updated. A Messenger fixture reply written in Darija was replaced by Modern Standard Arabic (the guard refused it). `npm test`: 33 suite runs, 331 default + 294 France, 0 failed.
-- **Not tested:** what a real model writes under the new rule (no paid calls approved; the test key is empty); real dialect voice notes; real n8n.
+- **Real-model tests** (owner approved; $0.14 on the test key; Gemini 3.1 Flash Lite, France build, simulated customers, fake calendar, one run each; voice transcription MOCKED):
+  - Answered in French, no dialect word, booking or cancel done: Algerian dialect in Arabic letters (WhatsApp) and in Latin letters (WhatsApp), Moroccan in Latin letters (Messenger), Tunisian in Latin letters (Instagram), French mixed with the dialect (website), dialect then French (website), a dialect voice transcript (Instagram), a dialect cancel confirmed with "ewa" (WhatsApp; server texts in French).
+  - Modern Standard Arabic after an explicit request (WhatsApp), Spanish (Messenger) and English (Instagram) kept their language.
+  - Failed once, fixed: a Moroccan visitor in Arabic letters on the website got Modern Standard Arabic after a message with no listed word ("وا عافاك، 15:00 واعرة"). Added common dialect words (عافاك, واعر, علاش, شكون, كيداير, فين, بصح and Latin spellings); the website's "Arabic letters" line no longer forces Modern Standard Arabic during a dialect conversation. Re-run: French throughout.
+  - The output guard never had to act (no raw reply contained the dialect).
+- **Not tested:** real dialect voice notes (any channel); real n8n.
 - **Rebuilt:** all workflows of both configurations. Not imported or deployed.
 
 ## France profile replaces the UK profile; Maghrebi Arabic (Darija) (2026-12-01)
