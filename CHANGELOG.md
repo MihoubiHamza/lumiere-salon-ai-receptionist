@@ -1,5 +1,13 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Website page: demo reminder once per conversation (2026-12-08)
+
+- **Fix:** the page shows the demo reminder (the quiet italic line) once per conversation. A message sent right after the first answer could get the reminder again from the server (see the entry below); the page now drops the repeat. This is client-side only; the server behaviour is unchanged.
+- **Small fix:** « 24 h/24 » in the French hero text no longer wraps across two lines on phones (non-breaking space).
+- **Reviewed before deploy:** 320, 375, 768, 900, 1061 and desktop widths in all four languages (no horizontal scroll, no header overlap), a failed request (the error note shows and the controls come back), a malformed or HTML-carrying appointment card (ignored or shown as text), a language switch while waiting for a reply, and the 20-message limit.
+- **Tests:** site 8 passed, web-demo 54 passed; demo workflows up to date. No workflow changed.
+- **Not deployed:** `website-demo/deploy/index.html` is not uploaded to Cloudflare yet.
+
 ## Confirmations name the service in the customer's language (2026-12-08)
 
 - **Bug (seen in the live test on 2026-12-07):** a French cancel or move confirmation said « votre rendez-vous “Women's haircut & styling” ». The server's confirmation texts took the service from the calendar's English service line.

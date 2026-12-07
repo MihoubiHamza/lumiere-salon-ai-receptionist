@@ -892,7 +892,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
       "nav.close": "Fermer le menu",
       "hero.eyebrow": "Démo en direct · Sans inscription",
       "hero.title": "Voici la nouvelle <em>réceptionniste IA</em> de votre salon.",
-      "hero.lede": "Yasmine répond aux questions de vos clients et prend, déplace et annule les rendez-vous, 24 h/24, en quatre langues. Discutez avec elle maintenant, sans inscription.",
+      "hero.lede": "Yasmine répond aux questions de vos clients et prend, déplace et annule les rendez-vous, 24 h/24, en quatre langues. Discutez avec elle maintenant, sans inscription.",
       "photo.blow": "Une coiffeuse fait un brushing à une cliente",
       "photo.nails": "Mains avec une manucure rose pâle",
       "photo.owner": "Portrait en noir et blanc",
@@ -1439,6 +1439,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   var chatPending = false;
   var chatSessionMem = null;
   var chatCountMem = 0;
+  var chatAsideShown = false;
 
   function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function ssSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
@@ -1658,7 +1659,12 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
       if (res) {
         var body = res.reply;
         var notice = /^\s*\u2139\uFE0F?\s*([^\n]+)\n+/.exec(body); // the server's first-message demo reminder
-        if (notice && notice[0].length < body.length) { chatAside(notice[1]); body = body.slice(notice[0].length); }
+        if (notice && notice[0].length < body.length) {
+          // Shown once per conversation: a quick second message can get it again from the server.
+          if (ssGet("lumiere-chat-aside") !== chatSessionId() && !chatAsideShown) chatAside(notice[1]);
+          chatAsideShown = true; ssSet("lumiere-chat-aside", chatSessionId());
+          body = body.slice(notice[0].length);
+        }
         chatBubble("bot", body);
         chatCard(res.appointment);
         chatChips(res.quickReplies);
