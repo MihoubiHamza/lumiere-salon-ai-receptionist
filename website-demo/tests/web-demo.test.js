@@ -567,13 +567,13 @@ test('C6 cancel and find: own appointments only', async () => {
   assert.ok(/^FOUND: 1\) DEMO - Lina Demo on 2026-10-07 at 09:30/.test(findA), findA);
   assert.ok(/^CONFIRMATION_REQUIRED/.test(cancelA), 'the AI only proposes: ' + cancelA);
   assert.strictEqual(events(env).length, 1, 'nothing cancelled before the visitor confirms');
-  assert.ok(/¿quieres cancelar tu cita “Manicure” del miércoles 7 de octubre a las 09:30\? Responde Sí o No\./.test(ask.body.reply), ask.body.reply);
+  assert.ok(/¿quieres cancelar tu cita “Manicura” del miércoles 7 de octubre a las 09:30\? Responde Sí o No\./.test(ask.body.reply), ask.body.reply);
   assert.deepStrictEqual(ask.body.quickReplies, ['Sí, cancelar', 'No, mantener']);
   env.ai.behave = () => { throw new Error('the AI must not run for the confirmation'); };
   const done = await send(env, msg(a, 'Sí, cancelar', 'es'));
   assert.ok(/^SUCCESS/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
   assert.strictEqual(events(env).length, 0);
-  assert.ok(/ha sido cancelada/.test(done.body.reply), done.body.reply);
+  assert.ok(/ha sido cancelada/.test(done.body.reply) && done.body.reply.indexOf('“Manicura”') >= 0, 'the service is named in Spanish: ' + done.body.reply);
   assert.strictEqual(ask.body.appointment, undefined, 'no card before the visitor confirms');
   assert.deepStrictEqual(done.body.appointment, { status: 'cancelled', date: '2026-10-07', start: '09:30', end: '', minutes: 0, services: ['Manicure'] }, 'cancelled card');
   assert.ok(done.body.quickReplies.indexOf('Sí, cancelar') < 0 && done.body.quickReplies.indexOf(T.es.confirm[1]) < 0, 'no obsolete Confirm / Cancel chips: ' + done.body.quickReplies);
@@ -601,6 +601,26 @@ test('C7 reschedule keeps the DEMO title and the service length, and never takes
   env.ai.behave = () => ({ tools: [['reschedule', { old_appointment_date: '2026-10-08', old_appointment_time: '13:30', new_appointment_date: '2026-10-08', new_appointment_time: '18:00' }]], output: 'OK' });
   await send(env, msg(a, 'move it to 18:00'));
   assert.ok(/^OUTSIDE_HOURS: .*would end at 19:30/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
+});
+test('C7c French confirmations name the service in French (cancel, move, "already done"), never in English', async () => {
+  const env = makeEnv();
+  const a = sid();
+  env.ai.behave = () => ({ tools: [['book', bookArgs('2026-10-08', '11:00', '12:00', 'Claire Demo', "Women's haircut & styling")]], output: 'OK' });
+  await send(env, msg(a, 'réserver', 'fr'));
+  env.ai.behave = () => ({ tools: [['reschedule', { old_appointment_date: '2026-10-08', old_appointment_time: '11:00', new_appointment_date: '2026-10-08', new_appointment_time: '15:00' }]], output: 'OK' });
+  const askMove = await send(env, msg(a, 'Pouvez-vous déplacer mon rendez-vous à 15h ?', 'fr'));
+  assert.ok(/déplacer votre rendez-vous “Coupe femme & coiffage” du jeudi 8 octobre à 11:00 au jeudi 8 octobre à 15:00/.test(askMove.body.reply), askMove.body.reply);
+  const moved = await send(env, msg(a, 'Oui, déplacer', 'fr'));
+  assert.ok(moved.body.reply.indexOf('“Coupe femme & coiffage”') >= 0, moved.body.reply);
+  env.ai.behave = () => ({ tools: [['cancel', { appointment_date: '2026-10-08', appointment_time: '15:00' }]], output: 'OK' });
+  const askCancel = await send(env, msg(a, 'Annulez mon rendez-vous', 'fr'));
+  assert.ok(/annuler votre rendez-vous “Coupe femme & coiffage” du jeudi 8 octobre à 15:00/.test(askCancel.body.reply), askCancel.body.reply);
+  const done = await send(env, msg(a, 'Oui, annuler', 'fr'));
+  assert.ok(/est annulé/.test(done.body.reply) && done.body.reply.indexOf('“Coupe femme & coiffage”') >= 0, done.body.reply);
+  env.ai.behave = () => ({ output: 'Votre rendez-vous a été annulé.' });
+  const late = await send(env, msg(a, 'Oui', 'fr'));
+  for (const r of [askMove, moved, askCancel, done, late]) assert.ok(r.body.reply.indexOf("Women's haircut") < 0, 'English service name in a French reply: ' + r.body.reply);
+  assert.strictEqual(events(env).length, 0);
 });
 test('C7b service change on the website (Spanish): one confirmed update, backend length, DEMO title kept, "change" chips', async () => {
   const env = makeEnv();

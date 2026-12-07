@@ -258,7 +258,7 @@ test('U15 completed-action record: written only by the lock holder, only for a S
   assert.ok(!env.cal.lockState(CFG.LOCK_CALENDAR_ID, lockId).la, 'only the lock holder records it');
   await turn('m3', { la: Object.assign({ evil: 'x' }, la) });
   const st = env.cal.lockState(CFG.LOCK_CALENDAR_ID, lockId).la;
-  assert.deepStrictEqual(Object.keys(st).sort(), ['act', 'at', 'ev', 'id', 'ns', 'os', 'res', 'sum', 'svc'], 'only the known fields are stored');
+  assert.deepStrictEqual(Object.keys(st).sort(), ['act', 'at', 'ev', 'id', 'ns', 'os', 'res', 'sl', 'sum', 'svc'], 'only the known fields are stored');
   assert.ok(Number.isFinite(st.at) && st.at <= env.sim.now && st.at > env.sim.now - 600000, 'stamped with the server time of the release');
   const next = await turn('m4', {});
   assert.deepStrictEqual(Object.assign({}, next.lastAction, { at: 0 }), Object.assign({}, st, { at: 0 }), 'the next acquire returns the record');

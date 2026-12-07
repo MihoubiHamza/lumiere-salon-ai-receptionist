@@ -563,7 +563,7 @@ if (g.route === 'ai') {
     ui = { type: 'done', act };
     note = 'the customer confirmed and the system ' + (act === 'cancel' ? 'CANCELLED ' + what : C.isChange(p) ? 'CHANGED ' + what + ' to ' + p.nl.en + ' (' + p.nm + ' minutes, at the confirmed time)' : 'MOVED ' + what + ' to the new time') + ' - this is done';
     // Only here - the execution workflow returned SUCCESS for THIS confirmation id in THIS execution.
-    la = Object.assign({ id: p.id, act, ev: p.ev, os: p.os, ns: act === 'reschedule' ? p.ns : null, sum: p.sum || '', svc: p.svc || '', res: 'SUCCESS' }, C.isChange(p) ? { ne: p.ne, nl: p.nl, nm: p.nm, ol: p.ol || null } : {});
+    la = Object.assign({ id: p.id, act, ev: p.ev, os: p.os, ns: act === 'reschedule' ? p.ns : null, sum: p.sum || '', svc: p.svc || '', sl: p.sl || null, res: 'SUCCESS' }, C.isChange(p) ? { ne: p.ne, nl: p.nl, nm: p.nm, ol: p.ol || null } : {});
   } else if (/^CONFIRMATION_INVALID/.test(r)) {
     const why = (/\\(([a-z_]+)\\)/.exec(r) || [])[1] || 'default';
     output = why === 'expired' ? T.expired(act) : T.invalid(T.why[why] || T.why.default);

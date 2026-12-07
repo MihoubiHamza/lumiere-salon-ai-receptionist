@@ -9,7 +9,7 @@ It is generated from the Lumière WhatsApp workflows in the project root. It has
 | `Lumiere Salon - Website Demo - Book Appointment.json` (+ Cancel, Reschedule, Find, Check) | The 5 tool sub-workflows, on the demo calendar |
 | `demo-config.js` | Demo settings and reply texts (EN/FR/ES/AR). Salon data comes from `../salon-info.js`, hours from `../engine/config.js` |
 | `build-web-demo.js` | Generates the 6 files from the Lumière WhatsApp files (it only **reads** them) |
-| `tests/web-demo.test.js` | 24 executable tests (`node website-demo/tests/web-demo.test.js`, also run by `cd tests; npm test`) |
+| `tests/web-demo.test.js` | 54 executable tests (`node website-demo/tests/web-demo.test.js`, also run by `cd tests; npm test`) |
 | `site/index.html` | The website: the Lumière demo salon with Yasmine as its reception desk (French by default, then English, Spanish, Arabic). `deploy/index.html` is the same file. The services menu, prices, durations, hours and contact are generated from `salon-info.js` + `engine/config.js` by the build (`site-data.js`), never edited by hand |
 | `site-backup/index.v1-sales-page.html` | The previous sales-page version, kept for reference |
 | `PHOTO-CREDITS.md` | The five Unsplash photos used on the site, with photographers and licence check |

@@ -424,6 +424,8 @@ function createEngine(CFG, CONF, Z) {
   const SVC_LINE_RE = /^\s*(?:Phone:\s*\+?\d+|Customer:\s*(?:fb|ig):\d{5,25}:\d{5,25})\.\s+(Service: [^|\n]+ \| Keys: ([a-z0-9_,]+) \| Duration: (\d+) min)\.\s/;
   function svcLineOf(ev) { const m = SVC_LINE_RE.exec((ev && ev.description) || ''); return m ? { line: m[1], keys: m[2].split(',').filter(Boolean), minutes: Number(m[3]) } : null; }
   const countedOf = (keys) => { const r = resolveServices(keys); return r.error ? keys : r.counted; };
+  // The appointment's services named in the four reply languages, from the catalogue (null when the event has no service line).
+  const svcNamesOf = (ev) => { const line = svcLineOf(ev); return line ? svcLabels(countedOf(line.keys)) : null; };
   const resolveSame = (curKeys, counted) => countedOf(curKeys).slice().sort().join() === counted.slice().sort().join();
   // The free-text notes of an appointment (everything after the first "Notes: ").
   function notesOf(ev) { const d = String((ev && ev.description) || ''); const i = d.indexOf('Notes: '); return i >= 0 ? d.slice(i + 7) : ''; }
@@ -785,7 +787,7 @@ function createEngine(CFG, CONF, Z) {
       if (hit && hit.allDay) return finish(s, R('CLOSED_DAY', 'CLOSED_DAY: ' + ymd(x.newS) + ' is marked as unavailable on the salon calendar (for example a holiday or the salon is closed). Nothing was changed. Ask the customer for a different day.'));
       if (hit) return finish(s, R('CONFLICT', 'CONFLICT: The new time slot is already booked (another appointment at ' + hm(hit.s) + ')' + (x.sv ? ' for the whole new length of ' + x.sv.minutes + ' minutes (' + hm(x.newS) + '-' + hm(x.newE) + ')' : '') + '. Nothing was changed - the current appointment stays exactly as it is. Ask the customer to choose a different time, then call Reschedule_Appointment again with the new choice.'));
       // Never change it yet: record what the customer must confirm (confirmation gate).
-      const rec = { act: 'reschedule', ev: ev.id, os: x.orig.s, oe: x.orig.e, fp: fpOf(ev), ns: x.newS, ne: x.newE, nsum: x.newSummary, ndesc: x.newDesc, k: x.idn.k, sum: cleanSummary(ev.summary), svc: svcOf(ev) };
+      const rec = { act: 'reschedule', ev: ev.id, os: x.orig.s, oe: x.orig.e, fp: fpOf(ev), ns: x.newS, ne: x.newE, nsum: x.newSummary, ndesc: x.newDesc, k: x.idn.k, sum: cleanSummary(ev.summary), svc: svcOf(ev), sl: svcNamesOf(ev) };
       if (x.sv) Object.assign(rec, { nsf: x.sv.fields, nl: x.sv.labels, nm: x.sv.minutes, ol: cur ? svcLabels(countedOf(cur.keys)) : null });
       return proposeStart(s, rec, now, rnd);
     }
@@ -941,7 +943,7 @@ function createEngine(CFG, CONF, Z) {
       }
       x.ev = ev;
       // Never delete it yet: record what the customer must confirm (confirmation gate).
-      return proposeStart(s, { act: 'cancel', ev: ev.id, os: st, oe: evEnd(ev), fp: fpOf(ev), k: x.idn.k, sum: cleanSummary(ev.summary), svc: svcOf(ev) }, now, rnd);
+      return proposeStart(s, { act: 'cancel', ev: ev.id, os: st, oe: evEnd(ev), fp: fpOf(ev), k: x.idn.k, sum: cleanSummary(ev.summary), svc: svcOf(ev), sl: svcNamesOf(ev) }, now, rnd);
     }
     if (c === 'notfound' || c === 'gone') return finish(s, R('NOT_FOUND', CN_NOT_FOUND));
     if (retryable(c)) return retryOr(s, 'CF', 'C.fresh', now, rnd) || finish(s, resError(s, 'read'));
@@ -1221,9 +1223,9 @@ function createEngine(CFG, CONF, Z) {
       // into this customer's own lock object, stamped with the server time.
       const la = ctx.la;
       if (la && typeof la === 'object' && la.res === 'SUCCESS' && (la.act === 'cancel' || la.act === 'reschedule') && la.id && la.ev) {
-        nst.la = { id: String(la.id), act: la.act, ev: String(la.ev), os: Number(la.os) || 0, ns: la.ns == null ? null : Number(la.ns), sum: String(la.sum || '').slice(0, 120), svc: String(la.svc || '').slice(0, 80), res: 'SUCCESS', at: now };
-        // A confirmed service change: the new services (four languages), length and end.
         const lbl = (o) => { if (!o || typeof o !== 'object') return null; const r = {}; for (const l of ['en', 'fr', 'es', 'ar']) r[l] = String(o[l] == null ? '' : o[l]).slice(0, 160); return r; };
+        nst.la = { id: String(la.id), act: la.act, ev: String(la.ev), os: Number(la.os) || 0, ns: la.ns == null ? null : Number(la.ns), sum: String(la.sum || '').slice(0, 120), svc: String(la.svc || '').slice(0, 80), sl: lbl(la.sl), res: 'SUCCESS', at: now };
+        // A confirmed service change: the new services (four languages), length and end.
         if (la.act === 'reschedule' && lbl(la.nl) && Number(la.nm) > 0) Object.assign(nst.la, { ne: Number(la.ne) || null, nl: lbl(la.nl), nm: Number(la.nm), ol: lbl(la.ol) });
         changed = true;
       }

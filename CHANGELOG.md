@@ -1,5 +1,13 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Confirmations name the service in the customer's language (2026-12-08)
+
+- **Bug (seen in the live test on 2026-12-07):** a French cancel or move confirmation said « votre rendez-vous “Women's haircut & styling” ». The server's confirmation texts took the service from the calendar's English service line.
+- **Fix (all channels and the website):** cancel and reschedule proposals now carry the appointment's services named in the four reply languages (`sl`), from the salon catalogue via the event's service keys (engine `svcNamesOf`). The ask, done and "already done" texts use the name in the reply language; the English service line and then the title stay as fallbacks (older pending records, events without a service line). The completed-action record keeps `sl` too.
+- **Tests:** new web-demo C7c (French move, cancel and "already done" name « Coupe femme & coiffage », never the English name); C6 now expects « Manicura » in Spanish; U15 allows the new field. `npm test`: 33 suite runs, 335 default + 298 France, 0 failed. Offline preflight passed.
+- **Rebuilt:** every workflow of both configurations (the engine and the confirmation code are embedded in all of them).
+- **Not deployed.** The live website demo still names the service in English in these confirmations until its 6 workflows are re-imported and published; WhatsApp, Messenger and Instagram are not live.
+
 ## Deployed: new website page and the appointment-card workflow (2026-12-07/08)
 
 Owner approved and asked for each step.

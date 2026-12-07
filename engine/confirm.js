@@ -165,9 +165,11 @@ function createConfirm() {
     if (l === 'es') return day + ' ' + date + ' de ' + mon + ' a las ' + t;
     return day + ' ' + date + ' ' + mon + ' الساعة ' + t;
   }
-  // "“Maria - Women's haircut”" - the customer's own appointment title (service if known).
-  function what(rec) {
-    const name = String((rec && (rec.svc || rec.sum)) || '').replace(/[{}"<>]/g, '').trim();
+  // "“Women's haircut”" - the appointment's service in the reply language (from the catalogue, sl),
+  // else the service line as written in the calendar, else the appointment title.
+  function what(rec, lang) {
+    const sl = rec && rec.sl && typeof rec.sl === 'object' ? String(rec.sl[L(lang)] || rec.sl.en || '') : '';
+    const name = String(sl || (rec && (rec.svc || rec.sum)) || '').replace(/[{}"<>]/g, '').trim();
     return name ? '“' + name + '”' : '';
   }
   const T = {
@@ -256,25 +258,25 @@ function createConfirm() {
   const clean = (v) => String(v == null ? '' : v).replace(/[{}"<>]/g, '').trim();
   function changeArgs(rec, lang, Z) {
     const l = L(lang);
-    const old = rec.ol && typeof rec.ol === 'object' && clean(rec.ol[l] || rec.ol.en) ? '“' + clean(rec.ol[l] || rec.ol.en) + '”' : what(rec);
+    const old = rec.ol && typeof rec.ol === 'object' && clean(rec.ol[l] || rec.ol.en) ? '“' + clean(rec.ol[l] || rec.ol.en) + '”' : what(rec, lang);
     return [old, when(rec.os, lang, Z), when(rec.ns, lang, Z), clean(rec.nl[l] || rec.nl.en), Number(rec.nm), clock(zp(rec.ne, Z), l)];
   }
   function ask(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.askCancel(what(rec), when(rec.os, lang, Z));
-    return isChange(rec) ? t.askChange.apply(null, changeArgs(rec, lang, Z)) : t.askMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
+    if (rec.act === 'cancel') return t.askCancel(what(rec, lang), when(rec.os, lang, Z));
+    return isChange(rec) ? t.askChange.apply(null, changeArgs(rec, lang, Z)) : t.askMove(what(rec, lang), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // Result text of a change the server just completed.
   function done(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.doneCancel(what(rec), when(rec.os, lang, Z));
-    return isChange(rec) ? t.doneChange.apply(null, changeArgs(rec, lang, Z)) : t.doneMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
+    if (rec.act === 'cancel') return t.doneCancel(what(rec, lang), when(rec.os, lang, Z));
+    return isChange(rec) ? t.doneChange.apply(null, changeArgs(rec, lang, Z)) : t.doneMove(what(rec, lang), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // "Already done" text, rendered ONLY from the server's structured record of a completed change.
   function already(rec, lang, Z) {
     const t = texts(lang);
-    if (rec.act === 'cancel') return t.alreadyCancel(what(rec), when(rec.os, lang, Z));
-    return isChange(rec) ? t.alreadyChange.apply(null, changeArgs(rec, lang, Z)) : t.alreadyMove(what(rec), when(rec.os, lang, Z), when(rec.ns, lang, Z));
+    if (rec.act === 'cancel') return t.alreadyCancel(what(rec, lang), when(rec.os, lang, Z));
+    return isChange(rec) ? t.alreadyChange.apply(null, changeArgs(rec, lang, Z)) : t.alreadyMove(what(rec, lang), when(rec.os, lang, Z), when(rec.ns, lang, Z));
   }
   // Yes/No buttons: "change" for a service change, otherwise per action.
   const chipKey = (rec) => (isChange(rec) ? 'change' : rec.act);
@@ -288,7 +290,7 @@ function createConfirm() {
     return last;
   }
   // The part of a pending record that may leave the lock object (no identity key).
-  const pub = (rec) => (rec ? Object.assign({ id: rec.id, act: rec.act, ev: rec.ev, os: rec.os, oe: rec.oe, ns: rec.ns || null, ne: rec.ne || null, sum: rec.sum || '', svc: rec.svc || '', at: rec.at, exp: rec.exp },
+  const pub = (rec) => (rec ? Object.assign({ id: rec.id, act: rec.act, ev: rec.ev, os: rec.os, oe: rec.oe, ns: rec.ns || null, ne: rec.ne || null, sum: rec.sum || '', svc: rec.svc || '', sl: rec.sl || null, at: rec.at, exp: rec.exp },
     isChange(rec) ? { nl: rec.nl, nm: rec.nm, ol: rec.ol || null } : {}) : null);
   return { classify, normalize, detectLang, isMaghrebi, DZ_LATIN: [...DZ_LATIN], DZ_ARABIC: [...DZ_ARABIC], when, clock, what, texts, ask, done, already, isChange, chipKey, mark, unmark, pub };
 }
