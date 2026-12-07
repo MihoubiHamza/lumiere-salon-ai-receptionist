@@ -430,7 +430,7 @@ return [{
 `;
 
 const BUILD_REPLY_CODE = `// Turns the checked AI answer into the JSON the website expects:
-// { reply: string, quickReplies: string[] }.
+// { reply: string, quickReplies: string[], appointment?: object }.
 const C = $('DEMO CONFIG').first().json;
 const d = $('Dedup & Filter Prep').first().json;
 const san = $('Sanitize AI Output').first().json;
@@ -472,8 +472,24 @@ if (!san.isCorrupted) {
   // Remind the visitor to use a fake name whenever the name is asked for.
   if (asksName && reply.indexOf(T.nameNotice) < 0) reply += '\\n' + T.nameNotice;
 }
+// The website's appointment card: what the system really booked, moved or cancelled in this
+// message, read from the tool's SUCCESS result (never from the AI's words). Salon-local date and
+// times and the English service names only: no name, phone, session or event id.
+let appointment = null;
+if (!san.isCorrupted) {
+  const last = (tool) => obs(tool).filter((o) => /SUCCESS: /.test(o) && !/duplicate request/.test(o)).slice(-1)[0] || '';
+  const svcs = (s) => String(s || '').split(' + ').map((x) => x.replace(/\\s*\\(\\d+ min[^)]*\\)\\s*$/, '').trim()).filter(Boolean).slice(0, 4);
+  let gateLa = null;
+  try { if ($('Confirmation Output').isExecuted) gateLa = $('Confirmation Output').first().json.la || null; } catch (e) { gateLa = null; }
+  const b = /Booked .*? on (\\d{4}-\\d{2}-\\d{2}) (\\d{2}:\\d{2})-(\\d{2}:\\d{2})\\.(?: Services: (.+?) = (\\d+) minutes in total)?/.exec(last('Book_Appointment'));
+  const m = /Rescheduled appointment .*? from (\\d{4}-\\d{2}-\\d{2}) (\\d{2}:\\d{2}) to (\\d{4}-\\d{2}-\\d{2}) (\\d{2}:\\d{2})(?:; services changed to (.+?) \\((\\d+) minutes, \\d{2}:\\d{2}-(\\d{2}:\\d{2})\\))?/.exec(last('Reschedule_Appointment'));
+  const c = /Cancelled appointment .*? on (\\d{4}-\\d{2}-\\d{2})(?: (\\d{2}:\\d{2}))?/.exec(last('Cancel_Appointment'));
+  if (m) appointment = { status: 'moved', date: m[3], start: m[4], end: m[7] || '', minutes: m[6] ? +m[6] : 0, was: { date: m[1], start: m[2] }, services: m[5] ? svcs(m[5]) : svcs(gateLa && gateLa.svc) };
+  else if (c) appointment = { status: 'cancelled', date: c[1], start: c[2] || '', end: '', minutes: 0, services: svcs(gateLa && gateLa.svc) };
+  else if (b) appointment = { status: 'booked', date: b[1], start: b[2], end: b[3], minutes: b[5] ? +b[5] : 0, services: svcs(b[4]) };
+}
 if (d.isFirst) reply = T.firstNotice + '\\n\\n' + reply;
-return [{ json: { reply: reply.slice(0, 1500), quickReplies: quickReplies.map((q) => String(q).slice(0, 80)).slice(0, 4) } }];
+return [{ json: { reply: reply.slice(0, 1500), quickReplies: quickReplies.map((q) => String(q).slice(0, 80)).slice(0, 4), appointment } }];
 `;
 
 const PICK_OLD_EVENTS_CODE = `// Daily cleanup: selects demo appointments created more than N hours ago.
@@ -655,7 +671,7 @@ function buildMain() {
   // ---- reply to the website
   const [sx, sy] = at('Sanitize AI Output');
   put(wf, { parameters: { jsCode: BUILD_REPLY_CODE }, name: 'Build Web Reply', type: 'n8n-nodes-base.code', typeVersion: 2, position: [sx + 224, sy - 128], onError: 'continueErrorOutput' });
-  put(wf, respond('Respond: Reply', [sx + 448, sy - 128], '={{ JSON.stringify({ reply: $json.reply, quickReplies: $json.quickReplies }) }}'));
+  put(wf, respond('Respond: Reply', [sx + 448, sy - 128], '={{ JSON.stringify({ reply: $json.reply, quickReplies: $json.quickReplies, appointment: $json.appointment || undefined }) }}'));
   put(wf, respond('Respond: Fallback', [sx + 448, sy + 96],
     "={{ JSON.stringify({ reply: " + CX + ".texts[($('Dedup & Filter Prep').isExecuted && " + D + ".lang) || 'en'].fallback, quickReplies: [] }) }}"));
 
@@ -722,7 +738,7 @@ function buildMain() {
   put(wf, sticky('Note: Cleanup', '## 6. Daily cleanup\nEvery day at 03:00 (' + DEMO.tool.TIMEZONE + '): deletes "DEMO - ..." events created more than ' + DEMO.limits.DELETE_DEMO_EVENTS_AFTER_HOURS + ' h ago from the demo calendar. Lock events and other events are never touched.', [dx - 960, dy + 700], 520, 200, 6));
   put(wf, sticky('Note: Chat lock', '## 3. Chat lock + engine (unchanged)\nSame concurrency engine as WhatsApp/Messenger: one message at a time per chat session (the session pseudo-ID replaces the phone number), calendar write lock for Book/Reschedule/Cancel. Demo lock ids: `lumdemolockcal01` / `lumdemolockchat`, on the demo calendar.', [-9200, 4180], 760, 220, 4));
   put(wf, sticky('Note: AI agent', '## 4. AI agent + tools\nSame prompt rules as WhatsApp, plus a "WEBSITE DEMO" section at the top (reply language, short replies, fake name, no health advice, no phone numbers). Memory per chat session. Tools: the 5 "' + NAME + ' - ..." workflows on the demo calendar (2 bookings per session, service durations, titles "DEMO - <name>").', [at('Merge Text Message')[0] - 40, at('Merge Text Message')[1] - 420], 1100, 240, 4));
-  put(wf, sticky('Note: Reply', '## 5. Reply to the website\nSanitize AI Output (unchanged checks) -> **Build Web Reply** -> `{ reply, quickReplies }` (free time slots, Confirm / Cancel, starters, in the visitor\'s language). Any failure answers with the friendly fallback text, never an error, then the chat lock is released.', [sx - 40, sy - 520], 900, 220, 5));
+  put(wf, sticky('Note: Reply', '## 5. Reply to the website\nSanitize AI Output (unchanged checks) -> **Build Web Reply** -> `{ reply, quickReplies, appointment }` (free time slots, Confirm / Cancel, starters, in the visitor\'s language). Any failure answers with the friendly fallback text, never an error, then the chat lock is released.', [sx - 40, sy - 520], 900, 220, 5));
 
   return finish(wf, 'main');
 }

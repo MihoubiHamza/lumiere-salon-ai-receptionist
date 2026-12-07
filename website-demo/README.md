@@ -10,7 +10,7 @@ It is generated from the Lumière WhatsApp workflows in the project root. It has
 | `demo-config.js` | Demo settings and reply texts (EN/FR/ES/AR). Salon data comes from `../salon-info.js`, hours from `../engine/config.js` |
 | `build-web-demo.js` | Generates the 6 files from the Lumière WhatsApp files (it only **reads** them) |
 | `tests/web-demo.test.js` | 24 executable tests (`node website-demo/tests/web-demo.test.js`, also run by `cd tests; npm test`) |
-| `site/index.html` | The website: the Lumière demo salon with Yasmine as its reception desk (English, French, Spanish, Arabic). `deploy/index.html` is the same file. The services menu, prices, durations, hours and contact are generated from `salon-info.js` + `engine/config.js` by the build (`site-data.js`), never edited by hand |
+| `site/index.html` | The website: the Lumière demo salon with Yasmine as its reception desk (French by default, then English, Spanish, Arabic). `deploy/index.html` is the same file. The services menu, prices, durations, hours and contact are generated from `salon-info.js` + `engine/config.js` by the build (`site-data.js`), never edited by hand |
 | `site-backup/index.v1-sales-page.html` | The previous sales-page version, kept for reference |
 | `PHOTO-CREDITS.md` | The five Unsplash photos used on the site, with photographers and licence check |
 | `tests/site.test.js` | Website tests: menu = salon-info.js, webhook, no fake claims, photo credits, four languages complete |
@@ -47,11 +47,12 @@ All 6 workflows import **inactive**, with their own fixed IDs (`lumWebDemo…`),
 - **Additions inside the copies only:** an optional break (`LUNCH_START`/`LUNCH_END`, empty = no break), and a `FREE_SLOTS:` list in Check_Availability results for the requested service length (used for the time-slot chips).
 - **Identity:** a 15-digit pseudo-ID hashed from the `sessionId` takes the place of the phone number (memory key, chat lock, appointment owner).
 - **Prompt:** a "WEBSITE DEMO" section at the top: reply language, short replies, fake name, no health advice, no staff, no phone numbers. The salon facts (services, prices, durations, policies) come from DEMO CONFIG.
+- **Appointment card:** after a real booking, move or cancellation, the reply also carries `appointment` (status, salon-local date and times, service names; no name or ids), read from the tool's SUCCESS result. The page draws it as a card.
 - **Language:** each message's language (English, French, Spanish, Arabic) is detected and passed to the AI; the quick-reply chips and notices follow it.
 
 ## Test script
 
-Run each conversation from the website. Use the chat's language buttons before the first message, and **one browser tab per conversation**, since each tab is a new session.
+Run each conversation from the website. Pick the language in the page header before the first message, and **one browser tab per conversation**, since each tab is a new session.
 Days below are relative: "Tuesday" means the next Tuesday. Sunday is the closed day. Hours are 09:00–19:00 and every appointment must end by 19:00.
 
 ### 1. Book an appointment

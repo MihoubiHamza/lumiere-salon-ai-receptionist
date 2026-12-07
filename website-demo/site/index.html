@@ -14,6 +14,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://images.unsplash.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&amp;family=DM+Mono:wght@400&amp;family=IBM+Plex+Sans+Arabic:wght@300;400;500&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Noto+Naskh+Arabic:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<script>
+  /* French is the default; English lives in the HTML. Hide the page until the script has
+     applied the language, so French visitors never see English flash first. */
+  (function () { var l = null; try { l = localStorage.getItem("lumiere-lang"); } catch (e) {} if (l !== "en") document.documentElement.className += " lang-pending"; })();
+</script>
 <style>
 :root {
   --bone: #F4EFE8;
@@ -37,11 +42,17 @@ html[lang="ar"] {
   --serif: "Noto Naskh Arabic", "Cormorant Garamond", serif;
   --sans: "IBM Plex Sans Arabic", "Instrument Sans", system-ui, sans-serif;
 }
+html.lang-pending body { visibility: hidden; animation: langReveal 0s 1.2s forwards; }
+@keyframes langReveal { to { visibility: visible; } }
+.lang-fade main, .lang-fade .site-footer, .lang-fade .main-nav, .lang-fade .bar-end .btn, .lang-fade .wm-sub, .lang-fade .mm-nav, .lang-fade .mobile-menu > .btn { transition: opacity .2s ease-in, transform .2s ease-in; }
+.lang-out main, .lang-out .site-footer, .lang-out .main-nav, .lang-out .bar-end .btn, .lang-out .wm-sub, .lang-out .mm-nav, .lang-out .mobile-menu > .btn { opacity: 0; transform: translateY(6px); }
+.lang-in main, .lang-in .site-footer, .lang-in .main-nav, .lang-in .bar-end .btn, .lang-in .wm-sub, .lang-in .mm-nav, .lang-in .mobile-menu > .btn { transition: opacity .45s cubic-bezier(.2,.7,.2,1), transform .45s cubic-bezier(.2,.7,.2,1); }
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; padding: 0; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 8px); }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
-body { font-family: var(--sans); color: var(--ink); background: var(--bone); font-size: 16.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+/* A faint paper grain on the cream, like the salon's printed stationery */
+body { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .14 0 0 0 0 .12 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+body { font-family: var(--sans); color: var(--ink); background-color: var(--bone); font-size: 16.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
 html[lang="ar"] body { font-size: 17px; line-height: 1.85; }
 img { display: block; max-width: 100%; }
 svg { display: block; }
@@ -98,10 +109,13 @@ html[lang="ar"] .wm-sub { font-size: 12px; letter-spacing: 0; }
 .main-nav a { font-size: 14px; text-decoration: none; color: var(--ink-2); padding-block: 6px; border-bottom: 1px solid transparent; white-space: nowrap; }
 .main-nav a:hover { color: var(--ink); border-bottom-color: var(--ink); }
 .bar-end { display: flex; align-items: center; gap: 18px; }
-.langs { display: flex; align-items: center; gap: 2px; font-family: var(--mono); font-size: 12.5px; color: var(--taupe); }
+.langs { position: relative; display: flex; align-items: center; gap: 2px; font-family: var(--mono); font-size: 12.5px; color: var(--taupe); }
+/* The underline slides to the chosen language (position set by the script) */
+.langs::after { content: ""; position: absolute; left: 0; bottom: 2px; height: 1px; width: var(--ink-w, 0); background: var(--ink); transform: translateX(var(--ink-x, 0)); transition: transform .45s cubic-bezier(.65,0,.25,1), width .45s cubic-bezier(.65,0,.25,1); }
 .lang-btn { padding: 8px 5px; min-width: 30px; color: var(--ink-2); font-family: var(--mono); font-size: 12.5px; letter-spacing: .06em; border-bottom: 1px solid transparent; }
 .lang-btn[lang="ar"] { font-family: "IBM Plex Sans Arabic", sans-serif; font-size: 15px; line-height: 1; }
-.lang-btn[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.lang-btn[aria-pressed="true"] { color: var(--ink); }
+.langs:not([style]) .lang-btn[aria-pressed="true"] { border-bottom-color: var(--ink); }
 .lang-btn:hover { color: var(--ink); }
 .menu-btn { display: none; width: 44px; height: 44px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; margin-inline-end: -10px; }
 .menu-btn i { display: block; width: 22px; height: 1px; background: var(--ink); }
@@ -132,66 +146,135 @@ html[lang="ar"] .mm-nav a { font-size: 26px; font-weight: 500; }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .hero-chat { grid-area: chat; position: sticky; top: calc(var(--header-h) + 20px); }
 
-/* "Things to try": a real sequence (book before moving or cancelling), so it is numbered */
+/* "Things to try": a real sequence (book before moving or cancelling), so it is numbered.
+   Each step is a button that sends its message to the chat: number disc, words, send mark. */
+.tasks-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .tasks .label { margin-bottom: 8px; }
 .tasks-hint { font-size: 14.5px; color: var(--ink-2); max-width: 34em; }
-.task-list { list-style: none; counter-reset: task; margin-top: 14px; border-top: 1px solid var(--ink); }
-.task-list li { counter-increment: task; }
-.task { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; padding: 13px 4px; text-align: start; border-bottom: 1px solid var(--line); transition: background-color .15s; }
-.task::before { content: "0" counter(task); grid-row: 1 / span 2; font-family: var(--mono); font-size: 12px; color: var(--taupe); padding-top: 3px; }
-.task-t { font-size: 16px; font-weight: 500; color: var(--ink); }
-.task-q { font-size: 14px; color: var(--ink-2); unicode-bidi: plaintext; }
+.tasks-meter { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.tasks-meter span { display: flex; gap: 3px; }
+.tasks-meter i { width: 14px; height: 3px; background: var(--line); transition: background-color .4s; }
+.tasks-meter i.on { background: var(--ink); }
+.task-list { list-style: none; margin-top: 16px; display: grid; gap: 8px; }
+.task { position: relative; width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) 36px; column-gap: 14px; align-items: center; padding: 13px 12px 13px 14px; text-align: start; background: var(--card); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 1px 0 rgba(43,36,32,.03); transition: border-color .2s, box-shadow .25s, transform .25s cubic-bezier(.2,.7,.2,1), background-color .2s; }
+.task-n { grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--sand); border-radius: 50%; font-family: var(--serif); font-size: 15px; line-height: 1; color: var(--ink-2); transition: background-color .25s, border-color .25s, color .25s; }
+.task-n svg { display: none; width: 13px; height: 13px; }
+.task-t { font-size: 15.5px; font-weight: 500; color: var(--ink); line-height: 1.35; }
+.task-q { grid-column: 2; font-family: var(--serif); font-style: italic; font-size: 16px; line-height: 1.4; color: var(--ink-2); unicode-bidi: plaintext; }
 .task-q::before { content: "“"; } .task-q::after { content: "”"; }
-.task:hover:not(:disabled) { background: var(--linen); }
-.task:hover:not(:disabled) .task-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.task:disabled { cursor: default; opacity: .55; }
-html[lang="ar"] .task-t { font-size: 16.5px; }
+html[lang="ar"] .task-q { font-style: normal; font-size: 15px; }
+.task-go { grid-row: 1 / span 2; grid-column: 3; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); transition: background-color .2s, color .2s, border-color .2s, transform .25s cubic-bezier(.2,.7,.2,1); }
+.task-go svg { width: 15px; height: 15px; }
+html[dir="rtl"] .task-go svg { transform: scaleX(-1); }
+.task:hover:not(:disabled) { border-color: var(--sand); box-shadow: 0 10px 24px -16px rgba(43,36,32,.35); transform: translateY(-1px); }
+.task:hover:not(:disabled) .task-go { background: var(--ink); border-color: var(--ink); color: var(--bone); transform: translateX(2px); }
+html[dir="rtl"] .task:hover:not(:disabled) .task-go { transform: translateX(-2px); }
+.task:active:not(:disabled) { transform: translateY(0); box-shadow: none; }
+/* The suggested next step */
+.task[aria-current="step"] { border-color: var(--ink); }
+.task[aria-current="step"] .task-n { border-color: var(--ink); color: var(--ink); }
+/* Sent: a filled disc with a check, quieter words */
+.task.done .task-n { background: var(--ink); border-color: var(--ink); color: var(--bone); }
+.task.done .task-n b { display: none; }
+.task.done .task-n svg { display: block; }
+.task.done:not(:hover) .task-t { color: var(--ink-2); }
+/* Waiting for Yasmine's answer to this step */
+.task.sending .task-n { border-color: var(--ink); border-top-color: transparent; animation: spin .9s linear infinite; }
+.task.sending .task-n b { animation: spin .9s linear infinite reverse; }
+.task:disabled { cursor: default; }
+.task:disabled:not(.sending) { opacity: .6; }
+@keyframes spin { to { transform: rotate(360deg); } }
+html[lang="ar"] .task-t { font-size: 16px; }
 
-/* Concierge chat */
-.live-chat { background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; height: clamp(560px, calc(100vh - var(--header-h) - 56px), 720px); }
-.lc-head { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.lc-title { display: block; font-family: var(--serif); font-size: 22px; font-weight: 400; line-height: 1.15; }
+/* Concierge chat: the product, presented as the salon's reception desk */
+.live-chat { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; height: clamp(580px, calc(100vh - var(--header-h) - 56px), 740px); overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 2px 4px rgba(43,36,32,.04), 0 18px 40px -18px rgba(43,36,32,.22), 0 48px 90px -50px rgba(43,36,32,.35); }
+.lc-head { position: relative; padding: 16px 20px; display: flex; align-items: center; gap: 14px; background: var(--ink); color: var(--bone); }
+.lc-avatar { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--bone); color: var(--ink); font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 25px; line-height: 1; }
+.lc-avatar::after { content: ""; position: absolute; inset-inline-end: 0; bottom: 1px; width: 10px; height: 10px; border-radius: 50%; background: #8FB08A; box-shadow: 0 0 0 2px var(--ink); }
+.lc-title { display: block; font-family: var(--serif); font-size: 23px; font-weight: 400; line-height: 1.1; }
 html[lang="ar"] .lc-title, .live-chat[lang="ar"] .lc-title { font-family: "Noto Naskh Arabic", serif; font-size: 19px; font-weight: 500; }
-.lc-sub { display: flex; align-items: flex-start; gap: 7px; margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
-.lc-sub i { width: 6px; height: 6px; background: #6E8B6A; flex: none; margin-top: 6.5px; } /* stays on the first line when the status wraps */
-.lc-langs { border: 0; display: flex; gap: 2px; flex: none; }
-.lc-langs label { position: relative; cursor: pointer; }
-.lc-langs input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
-.lc-langs span { display: block; padding: 4px 5px; font-family: var(--mono); font-size: 11.5px; color: var(--taupe); border-bottom: 1px solid transparent; letter-spacing: .05em; }
-.lc-langs span[lang="ar"] { font-family: "IBM Plex Sans Arabic", sans-serif; font-size: 14px; line-height: 1.1; }
-.lc-langs input:checked + span { color: var(--ink); border-bottom-color: var(--ink); }
-.lc-langs input:focus-visible + span { outline: 2px solid var(--clay-ink); outline-offset: 2px; }
-.lc-log { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 8px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
-.lc-log .msg { max-width: 88%; font-size: 15px; line-height: 1.55; }
-.lc-log .msg time { display: block; margin-top: 3px; font-family: var(--mono); font-size: 10.5px; color: var(--taupe); }
-.lc-log .msg.bot { align-self: flex-start; background: var(--linen); padding: 11px 14px; }
-.lc-log .msg.client { align-self: flex-end; background: var(--ink); color: var(--bone); padding: 10px 14px; }
-.lc-log .msg.client time { color: rgba(244,239,232,.6); text-align: end; }
+.lc-sub { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: rgba(244,239,232,.68); }
+.lc-log { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 20px 10px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; overscroll-behavior: contain;
+  background: radial-gradient(120% 60% at 50% 0%, rgba(233,225,214,.55), transparent 70%); }
+.lc-log .msg { max-width: 86%; font-size: 15px; line-height: 1.55; animation: msgIn .38s cubic-bezier(.2,.7,.2,1) both; }
+.lc-log .msg time { display: block; margin-top: 4px; font-size: 11px; color: var(--taupe); font-variant-numeric: tabular-nums; }
+.lc-log .msg.bot { align-self: flex-start; background: var(--linen); padding: 11px 15px; border-radius: 3px 16px 16px 16px; }
+.lc-log .msg.client { align-self: flex-end; background: var(--ink); color: var(--bone); padding: 10px 15px; border-radius: 16px 3px 16px 16px; transform-origin: 100% 0; }
+.live-chat[dir="rtl"] .lc-log .msg.bot { border-radius: 16px 3px 16px 16px; }
+.live-chat[dir="rtl"] .lc-log .msg.client { border-radius: 3px 16px 16px 16px; transform-origin: 0 0; }
+.lc-log .msg.client time { color: rgba(244,239,232,.55); text-align: end; }
+.lc-log .msg + .msg.bot, .lc-log .msg.client + .msg.client { margin-top: -4px; }
 .lc-text { white-space: pre-line; overflow-wrap: anywhere; }
-.lc-log .typing { align-self: flex-start; background: var(--linen); padding: 13px 14px; display: flex; gap: 5px; }
-.lc-log .typing i { width: 5px; height: 5px; background: var(--taupe); animation: blink 1s infinite; }
-.lc-note { align-self: stretch; border: 1px solid var(--line); background: var(--bone); padding: 14px; font-size: 14px; color: var(--ink-2); }
-.lc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.lc-actions a { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; text-decoration: none; padding: 9px 12px; border: 1px solid var(--ink); }
+@keyframes msgIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.lc-log .typing { align-self: flex-start; background: var(--linen); padding: 14px 16px; border-radius: 3px 16px 16px 16px; display: flex; gap: 5px; animation: msgIn .3s ease-out both; }
+.live-chat[dir="rtl"] .lc-log .typing { border-radius: 16px 3px 16px 16px; }
+.lc-log .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--taupe); animation: bob 1.2s ease-in-out infinite; }
+.lc-log .typing i:nth-child(2) { animation-delay: .15s; } .lc-log .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes bob { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+/* The demo reminder the server puts before the first answer: a quiet line, not a bubble */
+.lc-aside { align-self: stretch; display: flex; align-items: center; gap: 12px; margin-block: 2px; font-family: var(--serif); font-style: italic; font-size: 14.5px; line-height: 1.4; color: var(--ink-2); text-align: center; animation: msgIn .4s ease-out both; }
+.lc-aside::before, .lc-aside::after { content: ""; flex: 1; min-width: 18px; height: 1px; background: var(--line); }
+.lc-aside span { max-width: 32em; }
+html[lang="ar"] .lc-aside, .live-chat[lang="ar"] .lc-aside { font-style: normal; font-size: 14px; }
+/* Offline or limit reached: an editorial note with the developer's contacts */
+.lc-note { align-self: stretch; margin-top: 4px; padding: 18px 18px 16px; background: var(--bone); border: 1px solid var(--line); border-inline-start: 2px solid var(--ink); border-radius: 3px; animation: msgIn .4s ease-out both; }
+.lc-note p { font-family: var(--serif); font-size: 17px; line-height: 1.45; color: var(--ink); }
+html[lang="ar"] .lc-note p, .live-chat[lang="ar"] .lc-note p { font-size: 15.5px; }
+.lc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.lc-actions a { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; text-decoration: none; padding: 10px 14px; border: 1px solid var(--ink); border-radius: 2px; transition: background-color .2s, color .2s; }
+.lc-actions a:hover { background: var(--ink); color: var(--bone); }
 .live-chat[lang="ar"] .lc-actions a { letter-spacing: 0; text-transform: none; font-size: 13px; }
 .lc-actions a:first-child { background: var(--ink); color: var(--bone); }
-.lc-replies { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 20px 12px; }
+.lc-actions a:first-child:hover { background: transparent; color: var(--ink); }
+
+/* Appointment card: what the system really booked, moved or cancelled, like the
+   printed card a salon hands its clients. Perforated edge, date block, status stamp. */
+.appt { align-self: flex-start; width: min(100%, 360px); display: grid; grid-template-columns: 92px minmax(0, 1fr); margin-block: 4px; background: #FFFDF9; border-radius: 4px; position: relative; box-shadow: 0 0 0 1px var(--line), 0 14px 30px -18px rgba(43,36,32,.4); animation: cardIn .6s cubic-bezier(.2,.7,.2,1) both; }
+.appt::before { content: ""; position: absolute; inset-block: 10px; inset-inline-start: 91px; width: 1px; background-image: linear-gradient(var(--sand) 50%, transparent 0); background-size: 1px 6px; }
+.appt-date { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 8px; text-align: center; }
+.appt-wd { font-size: 11.5px; color: var(--ink-2); }
+.appt-day { font-family: "Cormorant Garamond", Georgia, serif; font-size: 50px; font-weight: 400; line-height: .95; font-variant-numeric: lining-nums; }
+.appt-mon { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--ink-2); }
+html[lang="ar"] .appt-mon, .live-chat[lang="ar"] .appt-mon { font-style: normal; font-size: 13.5px; }
+.appt-body { padding: 14px 16px 14px 18px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.appt-stamp { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 3px 9px 3px 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; color: #4F6B4B; }
+.appt-stamp svg { width: 11px; height: 11px; }
+.appt-time { font-family: var(--serif); font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums lining-nums; }
+.appt-was { font-size: 12.5px; color: var(--taupe); text-decoration: line-through; text-decoration-color: rgba(142,127,114,.6); }
+.appt-svc { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.appt-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linen); font-size: 11.5px; color: var(--taupe); }
+.appt.moved .appt-stamp { color: var(--clay-ink); }
+.appt.cancelled { background: var(--bone); box-shadow: 0 0 0 1px var(--line); }
+.appt.cancelled .appt-stamp { color: var(--ink-2); }
+.appt.cancelled .appt-day, .appt.cancelled .appt-time { color: var(--taupe); text-decoration: line-through; text-decoration-thickness: 1px; }
+@keyframes cardIn { 0% { opacity: 0; transform: translateY(14px) rotate(-.6deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+
+.lc-replies { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 20px 12px; }
 .lc-replies:empty { display: none; }
-.lc-chip { border: 1px solid var(--sand); background: transparent; padding: 7px 11px; font-size: 13px; line-height: 1.35; text-align: start; border-radius: 0; color: var(--ink); transition: border-color .15s, background-color .15s; }
-.lc-chip:hover:not(:disabled) { border-color: var(--ink); background: var(--bone); }
+.lc-chip { border: 1px solid var(--sand); background: var(--card); padding: 8px 13px; font-size: 13.5px; line-height: 1.35; text-align: start; border-radius: 18px; color: var(--ink); animation: msgIn .35s ease-out both; transition: border-color .15s, background-color .15s, color .15s; }
+.lc-chip:nth-child(2) { animation-delay: .06s; } .lc-chip:nth-child(3) { animation-delay: .12s; } .lc-chip:nth-child(4) { animation-delay: .18s; }
+.lc-chip:hover:not(:disabled) { border-color: var(--ink); background: var(--ink); color: var(--bone); }
 .lc-chip:disabled { opacity: .45; cursor: default; }
-.lc-form { display: flex; border-top: 1px solid var(--line); }
-.lc-form input[type="text"] { flex: 1; min-width: 0; border: 0; background: transparent; padding: 16px 20px; font: inherit; font-size: 16px; color: var(--ink); text-overflow: ellipsis; }
+.lc-form { position: relative; display: flex; align-items: center; gap: 8px; margin: 0 14px; padding: 6px; border: 1px solid var(--line); border-radius: 26px; background: #FFFDF9; transition: border-color .2s, box-shadow .2s; }
+.lc-form input[type="text"] { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--ink); text-overflow: ellipsis; }
 .lc-form input[type="text"]:focus { outline: none; }
-.lc-form:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
+.lc-form:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(43,36,32,.08); }
 .lc-form input::placeholder { color: var(--taupe); }
-.lc-send { width: 56px; flex: none; display: grid; place-items: center; background: var(--ink); color: var(--bone); }
-.lc-send svg { width: 18px; height: 18px; }
+.lc-send { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--bone); transition: background-color .2s, transform .2s; }
+.lc-send:hover:not(:disabled) { transform: scale(1.06); }
+.lc-send svg { width: 17px; height: 17px; }
 .live-chat[dir="rtl"] .lc-send svg { transform: scaleX(-1); }
 .lc-send:disabled { background: var(--sand); cursor: default; }
-.lc-form { position: relative; }
 .lc-hp { position: absolute; top: 0; inset-inline-start: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
-.lc-demo { padding: 9px 20px 11px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.lc-demo { padding: 10px 20px 12px; font-size: 12px; line-height: 1.45; color: var(--taupe); text-align: center; }
+
+/* One load moment: the headline settles, then the reception desk rises */
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.hero-head > * { animation: rise .8s cubic-bezier(.2,.7,.2,1) both; }
+.hero-head > :nth-child(2) { animation-delay: .08s; } .hero-head > :nth-child(3) { animation-delay: .16s; }
+.hero-chat .live-chat { animation: rise 1s .22s cubic-bezier(.2,.7,.2,1) both; }
+.hero-body { animation: rise .8s .4s cubic-bezier(.2,.7,.2,1) both; }
 
 
 /* ---------- Sections ---------- */
@@ -220,7 +303,11 @@ html[lang="ar"] .menu-hours { font-family: var(--sans); font-size: 15px; }
 .cat-head h3 { font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1.1; }
 html[lang="ar"] .cat-head h3 { font-size: 26px; font-weight: 500; }
 .svc { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 24px; align-items: baseline; padding-block: 15px; border-bottom: 1px solid var(--line); }
-.svc-name { font-size: 16.5px; }
+/* Printed-menu leaders: a dotted line runs from the service to its duration and price */
+.svc-name { font-size: 16.5px; display: flex; align-items: baseline; gap: 12px; }
+.svc-name::after { content: ""; flex: 1; min-width: 20px; border-bottom: 1px dotted var(--sand); transform: translateY(-5px); }
+.svc { transition: background-color .2s; }
+.svc:hover .svc-name::after { border-bottom-color: var(--taupe); }
 .svc-dur { font-family: var(--mono); font-size: 12.5px; color: var(--taupe); white-space: nowrap; }
 .svc-price { font-family: var(--mono); font-size: 14px; white-space: nowrap; min-width: 6.5em; text-align: end; }
 .svc-price small { font-size: 11px; color: var(--ink-2); margin-inline-end: 4px; text-transform: uppercase; letter-spacing: .08em; }
@@ -354,7 +441,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); column-gap: 48px; }
 }
 @media (max-width: 1060px) {
-  .main-nav, .bar-end .langs { display: none; }
+  .main-nav { display: none; }
   .menu-btn { display: flex; }
   .bar { justify-content: space-between; }
   .svc-grid, .own-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
@@ -395,17 +482,23 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   h2 { font-size: 40px; }
   html[lang="ar"] h2 { font-size: 30px; }
   .live-chat { height: auto; }
-  .lc-head { padding: 12px 14px 8px; flex-direction: column; gap: 4px; }
+  .bar-end .langs { display: none; }
+  .lc-head { padding: 11px 14px; gap: 11px; }
+  .lc-avatar { width: 36px; height: 36px; font-size: 21px; }
   .lc-title { font-size: 20px; }
-  .lc-langs { margin-inline-start: -5px; }
-  .lc-log { height: 196px; flex: none; padding: 12px 14px 6px; gap: 10px; }
+  .lc-log { height: 216px; flex: none; padding: 14px 14px 6px; gap: 9px; }
+  .appt { grid-template-columns: 78px minmax(0, 1fr); }
+  .appt::before { inset-inline-start: 77px; }
+  .appt-day { font-size: 42px; }
   .lc-log .msg { font-size: 14.5px; }
   .lc-replies { flex-wrap: nowrap; overflow-x: auto; padding: 4px 14px 10px; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .live-chat[dir="rtl"] .lc-replies { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
   .lc-replies::-webkit-scrollbar { display: none; }
   .lc-chip { flex: none; white-space: nowrap; }
-  .lc-form input[type="text"] { padding: 14px; }
+  .lc-form { margin: 0 10px; }
+  .lc-form input[type="text"] { padding: 8px 10px; }
+  .task { padding: 11px 10px 11px 12px; column-gap: 12px; }
   .lc-demo { padding: 8px 14px 10px; font-size: 11.5px; }
   .section { padding-block: 80px; }
   .svc { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; }
@@ -446,10 +539,22 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   html[lang="ar"] h1 { font-size: 26px; }
   .hero-head .label { margin-bottom: 6px; }
   .hero-head .lede { margin-top: 8px; font-size: 14.5px; line-height: 1.45; }
-  .lc-head { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
   .lc-sub { display: none; }
-  .lc-langs { margin-inline-start: 0; }
-  .lc-log { height: 120px; }
+  .lc-log { height: 130px; }
+}
+/* Reduced motion (also Windows with "Animation effects" off): keep the soft fades, drop every
+   movement: no sliding, rising, scaling or spinning, no smooth scrolling. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  @keyframes msgIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes cardIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes bob { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; } }
+  @keyframes spin { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .lang-out main, .lang-out .site-footer, .lang-out .main-nav, .lang-out .bar-end .btn, .lang-out .wm-sub, .lang-out .mm-nav, .lang-out .mobile-menu > .btn { transform: none; }
+  .task:hover:not(:disabled), .task:hover:not(:disabled) .task-go, html[dir="rtl"] .task:hover:not(:disabled) .task-go, .lc-send:hover:not(:disabled) { transform: none; }
+  .ask-bar { transition: none; }
 }
 </style>
 </head>
@@ -468,8 +573,8 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     </nav>
     <div class="bar-end">
       <div class="langs" role="group" aria-label="Website language" data-i18n-aria="nav.lang">
-        <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English" aria-pressed="true">EN</button><span aria-hidden="true">·</span>
-        <button type="button" class="lang-btn" data-lang="fr" lang="fr" aria-label="Français" aria-pressed="false">FR</button><span aria-hidden="true">·</span>
+        <button type="button" class="lang-btn" data-lang="fr" lang="fr" aria-label="Français" aria-pressed="true">FR</button><span aria-hidden="true">·</span>
+        <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button><span aria-hidden="false">·</span>
         <button type="button" class="lang-btn" data-lang="es" lang="es" aria-label="Español" aria-pressed="false">ES</button><span aria-hidden="true">·</span>
         <button type="button" class="lang-btn" data-lang="ar" lang="ar" aria-label="العربية" aria-pressed="false">ع</button>
       </div>
@@ -491,8 +596,8 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     <a href="#owners" data-i18n="nav.owners">For salon owners</a>
   </nav>
   <div class="langs" role="group" aria-label="Website language" data-i18n-aria="nav.lang">
-    <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English" aria-pressed="true">EN</button><span aria-hidden="true">·</span>
-    <button type="button" class="lang-btn" data-lang="fr" lang="fr" aria-label="Français" aria-pressed="false">FR</button><span aria-hidden="true">·</span>
+    <button type="button" class="lang-btn" data-lang="fr" lang="fr" aria-label="Français" aria-pressed="true">FR</button><span aria-hidden="true">·</span>
+    <button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button><span aria-hidden="false">·</span>
     <button type="button" class="lang-btn" data-lang="es" lang="es" aria-label="Español" aria-pressed="false">ES</button><span aria-hidden="true">·</span>
     <button type="button" class="lang-btn" data-lang="ar" lang="ar" aria-label="العربية" aria-pressed="false">ع</button>
   </div>
@@ -513,17 +618,11 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     <div class="hero-chat" id="chat">
       <div class="live-chat" id="liveChat" role="region" aria-label="Demo conversation with Yasmine" aria-describedby="chatDisclaimer" lang="en" dir="ltr">
         <div class="lc-head">
+          <span class="lc-avatar" aria-hidden="true">Y</span>
           <div>
             <strong class="lc-title" id="chatTitle">Yasmine · Lumière reception</strong>
-            <span class="lc-sub"><i aria-hidden="true"></i><span id="chatSub">AI receptionist · replies in seconds</span></span>
+            <span class="lc-sub" id="chatSub">AI receptionist · replies in seconds</span>
           </div>
-          <fieldset class="lc-langs">
-            <legend class="sr-only" id="chatLegend">Conversation language</legend>
-            <label><input type="radio" name="chatLang" value="en" checked><span lang="en" aria-label="English">EN</span></label>
-            <label><input type="radio" name="chatLang" value="fr"><span lang="fr" aria-label="Français">FR</span></label>
-            <label><input type="radio" name="chatLang" value="es"><span lang="es" aria-label="Español">ES</span></label>
-            <label><input type="radio" name="chatLang" value="ar"><span lang="ar" aria-label="العربية">ع</span></label>
-          </fieldset>
         </div>
         <div class="lc-log" id="chatLog" role="log" aria-live="polite" aria-label="Conversation with Yasmine" tabindex="0"></div>
         <div class="lc-replies" id="chatReplies" role="group" aria-label="Suggested messages"></div>
@@ -541,15 +640,18 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
 
     <div class="hero-body">
       <div class="tasks" id="tasks">
-        <h2 class="label" id="tasks-title" data-i18n="tasks.title">Things to try</h2>
+        <div class="tasks-top">
+          <h2 class="label" id="tasks-title" data-i18n="tasks.title">Things to try</h2>
+          <p class="tasks-meter" id="tasksMeter"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="tasksCount"></span></p>
+        </div>
         <p class="tasks-hint" data-i18n="tasks.hint">Tap a step to send it to Yasmine, or type your own message. Book first, then move and cancel that appointment.</p>
         <ol class="task-list" aria-labelledby="tasks-title">
-          <li><button type="button" class="task" data-task="0"><span class="task-t" data-i18n="task.1">Ask about a price</span><span class="task-q" dir="auto"></span></button></li>
-          <li><button type="button" class="task" data-task="1"><span class="task-t" data-i18n="task.2">Check free times</span><span class="task-q" dir="auto"></span></button></li>
-          <li><button type="button" class="task" data-task="2"><span class="task-t" data-i18n="task.3">Book an appointment</span><span class="task-q" dir="auto"></span></button></li>
-          <li><button type="button" class="task" data-task="3"><span class="task-t" data-i18n="task.4">Move it to another time</span><span class="task-q" dir="auto"></span></button></li>
-          <li><button type="button" class="task" data-task="4"><span class="task-t" data-i18n="task.5">Cancel it: she asks you to confirm</span><span class="task-q" dir="auto"></span></button></li>
-          <li><button type="button" class="task" data-task="5"><span class="task-t" data-i18n="task.6">Write in another language</span><span class="task-q" dir="auto"></span></button></li>
+          <li><button type="button" class="task" data-task="0"><span class="task-n" aria-hidden="true"><b>1</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.1">Ask about a price</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
+          <li><button type="button" class="task" data-task="1"><span class="task-n" aria-hidden="true"><b>2</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.2">Check free times</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
+          <li><button type="button" class="task" data-task="2"><span class="task-n" aria-hidden="true"><b>3</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.3">Book an appointment</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
+          <li><button type="button" class="task" data-task="3"><span class="task-n" aria-hidden="true"><b>4</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.4">Move it to another time</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
+          <li><button type="button" class="task" data-task="4"><span class="task-n" aria-hidden="true"><b>5</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.5">Cancel it: she asks you to confirm</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
+          <li><button type="button" class="task" data-task="5"><span class="task-n" aria-hidden="true"><b>6</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="task-t" data-i18n="task.6">Write in another language</span><span class="task-q" dir="auto"></span><span class="sr-only task-s"></span><span class="task-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button></li>
         </ol>
       </div>
       <p class="frame" data-i18n="hero.frame" data-i18n-html><bdi class="nm">Lumière</bdi> is a demo salon: its services, prices and hours are examples, and demo bookings are deleted after 24 hours. Please use a fake name.</p>
@@ -1091,6 +1193,33 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     document.querySelectorAll(".js-wa").forEach(function (a) { a.href = href; });
   }
 
+  /* Slide each switcher's underline under the pressed language (skips a hidden switcher) */
+  function moveLangInk() {
+    document.querySelectorAll(".langs").forEach(function (g) {
+      var b = g.querySelector('.lang-btn[aria-pressed="true"]');
+      if (!b || !b.offsetWidth) return;
+      g.style.setProperty("--ink-x", b.offsetLeft + 5 + "px");
+      g.style.setProperty("--ink-w", b.offsetWidth - 10 + "px");
+    });
+  }
+  /* A visitor's switch: fade the words out, change language, fade them back in */
+  var langBusy = false, langWanted = null;
+  function switchLang(next) {
+    langWanted = next;
+    if (next === lang || langBusy) return; // a click during the animation is applied when it ends
+    var root = document.documentElement;
+    langBusy = true;
+    root.classList.add("lang-fade", "lang-out");
+    setTimeout(function () {
+      setLang(next);
+      root.classList.remove("lang-fade");
+      void root.offsetWidth; // apply the new language while hidden, then animate back in
+      root.classList.add("lang-in");
+      root.classList.remove("lang-out");
+      setTimeout(function () { root.classList.remove("lang-in"); langBusy = false; if (langWanted !== lang) switchLang(langWanted); }, 480);
+    }, 210);
+  }
+
   function setLang(next) {
     if (LANGS.indexOf(next) < 0) next = "en";
     lang = next;
@@ -1114,6 +1243,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
       el.setAttribute("alt", !en && v != null ? v : cached(el, "alt"));
     });
     document.querySelectorAll(".lang-btn").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-lang") === next ? "true" : "false"); });
+    moveLangInk();
     document.title = en ? cached(document.documentElement, "data-title") || document.title : t("meta.title");
     renderSalon();
     updateWaLinks();
@@ -1182,7 +1312,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
 
   /* ---------- Shared chat helpers ---------- */
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, reduceMotion ? 0 : ms); }); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); } // pacing, not movement: kept with reduced motion
   function typingEl() { var e = document.createElement("div"); e.className = "typing"; e.innerHTML = "<i></i><i></i><i></i>"; return e; }
 
   /* ---------- Live concierge chat (hero) ---------- */
@@ -1190,43 +1320,51 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   var CHAT_UI = {
     en: {
       title: "Yasmine · Lumière reception", sub: "AI receptionist · replies in seconds",
-      region: "Demo conversation with Yasmine", legend: "Conversation language",
+      region: "Demo conversation with Yasmine",
       log: "Conversation with Yasmine", replies: "Suggested messages", input: "Your message", placeholder: "Ask about prices, or book a time…",
       limitPlaceholder: "Demo limit reached", send: "Send", you: "You: ", bot: "Yasmine: ",
       rest: "The demo is resting right now. To see Yasmine live, message or call Hamza, her developer.",
       limit: "You've reached this demo's message limit. To see Yasmine set up for your own salon, message or call Hamza, her developer.",
       wa: "WhatsApp", call: "Call",
-      waText: "Hello, I tried Yasmine on the Lumière demo salon website. Could you get in touch?"
+      waText: "Hello, I tried Yasmine on the Lumière demo salon website. Could you get in touch?",
+      booked: "Booked", moved: "Moved", cancelled: "Cancelled", was: "Was ", inCal: "In the salon's calendar", offCal: "Removed from the salon's calendar",
+      steps: "%n of %t tried", stepSent: "Sent"
     },
     fr: {
       title: "Yasmine · Accueil Lumière", sub: "Réceptionniste IA · répond en quelques secondes",
-      region: "Démo de conversation avec Yasmine", legend: "Langue de la conversation",
+      region: "Démo de conversation avec Yasmine",
       log: "Conversation avec Yasmine", replies: "Messages suggérés", input: "Votre message", placeholder: "Demandez un tarif ou réservez un créneau…",
       limitPlaceholder: "Limite de la démo atteinte", send: "Envoyer", you: "Vous : ", bot: "Yasmine : ",
       rest: "La démo se repose pour le moment. Pour voir Yasmine en direct, écrivez ou appelez Hamza, son développeur.",
       limit: "Vous avez atteint la limite de messages de cette démo. Pour voir Yasmine configurée pour votre salon, écrivez ou appelez Hamza, son développeur.",
       wa: "WhatsApp", call: "Appeler",
-      waText: "Bonjour, j'ai essayé Yasmine sur le site du salon de démonstration Lumière. Pouvez-vous me recontacter ?"
+      waText: "Bonjour, j'ai essayé Yasmine sur le site du salon de démonstration Lumière. Pouvez-vous me recontacter ?",
+      booked: "Réservé", moved: "Déplacé", cancelled: "Annulé", was: "Avant : ", inCal: "Dans l'agenda du salon", offCal: "Retiré de l'agenda du salon",
+      steps: "%n sur %t essayés", stepSent: "Envoyé"
     },
     es: {
       title: "Yasmine · Recepción Lumière", sub: "Recepcionista con IA · responde en segundos",
-      region: "Conversación de demostración con Yasmine", legend: "Idioma de la conversación",
+      region: "Conversación de demostración con Yasmine",
       log: "Conversación con Yasmine", replies: "Mensajes sugeridos", input: "Tu mensaje", placeholder: "Pregunta un precio o reserva una hora…",
       limitPlaceholder: "Límite de la demo alcanzado", send: "Enviar", you: "Tú: ", bot: "Yasmine: ",
       rest: "La demo está descansando ahora mismo. Para ver a Yasmine en directo, escribe o llama a Hamza, su desarrollador.",
       limit: "Has llegado al límite de mensajes de esta demo. Para ver a Yasmine configurada para tu salón, escribe o llama a Hamza, su desarrollador.",
       wa: "WhatsApp", call: "Llamar",
-      waText: "Hola, he probado Yasmine en la web del salón de demostración Lumière. ¿Podéis contactarme?"
+      waText: "Hola, he probado Yasmine en la web del salón de demostración Lumière. ¿Podéis contactarme?",
+      booked: "Reservada", moved: "Cambiada", cancelled: "Cancelada", was: "Antes: ", inCal: "En la agenda del salón", offCal: "Quitada de la agenda del salón",
+      steps: "%n de %t probados", stepSent: "Enviado"
     },
     ar: {
       title: "ياسمين · استقبال " + FSI + "Lumière" + PDI, sub: "موظفة استقبال ذكية · ترد خلال ثوانٍ",
-      region: "تجربة محادثة مع ياسمين", legend: "لغة المحادثة",
+      region: "تجربة محادثة مع ياسمين",
       log: "المحادثة مع ياسمين", replies: "رسائل مقترحة", input: "رسالتك", placeholder: "اسأل عن الأسعار أو احجز موعداً…",
       limitPlaceholder: "انتهى حد الرسائل في هذا العرض", send: "إرسال", you: "أنت: ", bot: "ياسمين: ",
       rest: "العرض التجريبي في استراحة الآن. لرؤية ياسمين مباشرة، راسل حمزة، مطوّرها، أو اتصل به.",
       limit: "وصلت إلى حد الرسائل في هذا العرض. لرؤية ياسمين مهيّأة لصالونك، راسل حمزة، مطوّرها، أو اتصل به.",
       wa: "واتساب", call: "اتصال",
-      waText: "مرحباً، جربت ياسمين على موقع صالون Lumière التجريبي. هل يمكنكم التواصل معي؟"
+      waText: "مرحباً، جربت ياسمين على موقع صالون Lumière التجريبي. هل يمكنكم التواصل معي؟",
+      booked: "تم الحجز", moved: "تم النقل", cancelled: "تم الإلغاء", was: "كان: ", inCal: "في تقويم الصالون", offCal: "حُذف من تقويم الصالون",
+      steps: "جرّبت %n من %t", stepSent: "أُرسلت"
     }
   };
   var CHAT_GREETING = {
@@ -1252,15 +1390,37 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
 
   /* ---------- "Things to try": each step sends its message to the live chat (the real webhook) ---------- */
   var taskBtns = Array.prototype.slice.call(document.querySelectorAll(".task"));
+  var taskSending = null; // the step waiting for Yasmine's answer
+  var stepsMem = [];
   function taskMessage(b) { return (TASK_MSG[chatLang] || TASK_MSG.en)[+b.getAttribute("data-task")]; }
+  function stepsDone() {
+    var saved = (ssGet("lumiere-steps") || "").split(",").filter(function (k) { return /^\d$/.test(k); });
+    return saved.concat(stepsMem.filter(function (k) { return saved.indexOf(k) < 0; }));
+  }
+  // Sent steps get a check, the first one not sent yet is the suggested next step, and the meter counts them.
   function renderTasks() {
-    taskBtns.forEach(function (b) { b.querySelector(".task-q").textContent = taskMessage(b); });
+    var done = stepsDone(), next = null;
+    taskBtns.forEach(function (b) {
+      var isDone = done.indexOf(b.getAttribute("data-task")) >= 0;
+      b.querySelector(".task-q").textContent = taskMessage(b);
+      b.querySelector(".task-s").textContent = isDone ? ui().stepSent : "";
+      b.classList.toggle("done", isDone);
+      b.classList.toggle("sending", b === taskSending);
+      b.removeAttribute("aria-current");
+      if (!isDone && !next) next = b;
+    });
+    if (next) next.setAttribute("aria-current", "step");
+    document.querySelectorAll("#tasksMeter i").forEach(function (i, n) { i.classList.toggle("on", n < done.length); });
+    document.getElementById("tasksCount").textContent = ui().steps.replace("%n", done.length).replace("%t", taskBtns.length);
   }
   taskBtns.forEach(function (b) {
     b.addEventListener("click", function () {
       if (chatPending || chatLimitReached()) return;
       // On narrow screens the steps sit below the chat: bring the conversation into view.
       if (window.innerWidth <= 960) liveChat.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      var done = stepsDone(), k = b.getAttribute("data-task");
+      if (done.indexOf(k) < 0) { stepsMem = done.concat(k); ssSet("lumiere-steps", stepsMem.join(",")); }
+      taskSending = b;
       chatSendMessage(taskMessage(b));
     });
   });
@@ -1272,10 +1432,8 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   var chatInput = document.getElementById("chatInput");
   var chatSend = document.getElementById("chatSend");
   var chatHp = document.getElementById("chatHp");
-  var chatLangInputs = Array.prototype.slice.call(document.querySelectorAll('input[name="chatLang"]'));
 
   var chatLang = "en";
-  var chatLangPicked = false;
   var chatStarted = false;
   var chatGreeted = false;
   var chatPending = false;
@@ -1329,6 +1487,57 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     chatScroll();
   }
 
+  /* The server's demo reminder before the first answer: a quiet line between rules */
+  function chatAside(text) {
+    var e = el("p", "lc-aside");
+    var span = el("span", null, text); span.dir = "auto";
+    e.appendChild(span);
+    chatLog.appendChild(e);
+  }
+
+  /* Appointment card: only from the server's "appointment" field (a real booking, move or cancel) */
+  var CARD_ICON = {
+    booked: '<path d="M20 6 9 17l-5-5"/>',
+    moved: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+    cancelled: '<path d="M6 6l12 12M18 6 6 18"/>'
+  };
+  function chatCard(a) {
+    if (!a || typeof a !== "object" || !CARD_ICON[a.status] || !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) return;
+    var u = ui(), loc = LOCALE[chatLang] || "en-GB";
+    var hm = function (x) { return /^\d{2}:\d{2}$/.test(x || "") ? x : ""; };
+    var fmt = function (ymd, o) {
+      var p = ymd.split("-").map(Number);
+      try { return new Intl.DateTimeFormat(loc, Object.assign({ timeZone: "UTC" }, o)).format(new Date(Date.UTC(p[0], p[1] - 1, p[2]))); } catch (e) { return ymd; }
+    };
+    var card = el("div", "appt " + a.status);
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", u[a.status] + ", " + fmt(a.date, { weekday: "long", day: "numeric", month: "long" }) + (hm(a.start) ? ", " + hm(a.start) : ""));
+    var date = el("div", "appt-date");
+    date.appendChild(el("span", "appt-wd", cap(fmt(a.date, { weekday: "short" }))));
+    date.appendChild(ltr(fmt(a.date, { day: "numeric" }), "appt-day"));
+    date.appendChild(el("span", "appt-mon", fmt(a.date, { month: "long" })));
+    var body = el("div", "appt-body");
+    var stamp = el("span", "appt-stamp");
+    stamp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">' + CARD_ICON[a.status] + "</svg>";
+    stamp.appendChild(document.createTextNode(u[a.status]));
+    body.appendChild(stamp);
+    if (hm(a.start)) { var tm = el("p", "appt-time"); tm.appendChild(ltr(hm(a.start) + (hm(a.end) ? "–" + hm(a.end) : ""))); body.appendChild(tm); }
+    if (a.was && /^\d{4}-\d{2}-\d{2}$/.test(a.was.date)) {
+      var was = el("p", "appt-was", u.was + fmt(a.was.date, { weekday: "short", day: "numeric", month: "short" }) + " ");
+      was.appendChild(ltr(hm(a.was.start)));
+      body.appendChild(was);
+    }
+    var names = (Array.isArray(a.services) ? a.services : []).slice(0, 4).map(function (n) {
+      var s = D.services.filter(function (x) { return x.name === n; })[0];
+      return s ? svcName(s) : String(n).slice(0, 60);
+    });
+    if (names.length) body.appendChild(el("p", "appt-svc", names.join(" + ")));
+    body.appendChild(el("p", "appt-foot", a.status === "cancelled" ? u.offCal : u.inCal));
+    card.appendChild(date); card.appendChild(body);
+    chatLog.appendChild(card);
+    chatScroll();
+  }
+
   function chatChips(list) {
     chatReplies.innerHTML = "";
     (list || []).forEach(function (label) {
@@ -1344,6 +1553,8 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     chatSend.disabled = p || chatLimitReached();
     Array.prototype.forEach.call(chatReplies.querySelectorAll("button"), function (b) { b.disabled = p; });
     taskBtns.forEach(function (b) { b.disabled = p || chatLimitReached(); });
+    if (!p) taskSending = null;
+    renderTasks();
   }
 
   function chatApplyLang() {
@@ -1353,13 +1564,11 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     liveChat.setAttribute("aria-label", u.region);
     document.getElementById("chatTitle").textContent = u.title;
     document.getElementById("chatSub").textContent = u.sub;
-    document.getElementById("chatLegend").textContent = u.legend;
     document.getElementById("chatInputLabel").textContent = u.input;
     chatLog.setAttribute("aria-label", u.log);
     chatReplies.setAttribute("aria-label", u.replies);
     chatSend.setAttribute("aria-label", u.send);
     chatInput.placeholder = chatLimitReached() ? u.limitPlaceholder : u.placeholder;
-    chatLangInputs.forEach(function (r) { r.checked = r.value === chatLang; });
     renderTasks();
   }
 
@@ -1387,9 +1596,9 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     else if (!chatPending && !chatLimitReached()) chatChips(CHAT_CHIPS[next]);
   }
 
-  /* The chat follows the site language until the visitor picks one in the chat */
+  /* One language for the whole page: the header switch sets the chat's too (Yasmine still
+     answers each message in the language it is written in) */
   function chatFollowSite(siteLang) {
-    if (chatLangPicked) return;
     var next = LANGS.indexOf(siteLang) >= 0 ? siteLang : "en";
     if (next !== chatLang) setChatLang(next);
   }
@@ -1413,7 +1622,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
         var qr = Array.isArray(d.quickReplies) ? d.quickReplies.filter(function (q) {
           return typeof q === "string" && q.trim();
         }).slice(0, 4).map(function (q) { return q.trim().slice(0, 80); }) : [];
-        return { reply: d.reply.trim().slice(0, 2000), quickReplies: qr };
+        return { reply: d.reply.trim().slice(0, 2000), quickReplies: qr, appointment: d.appointment && typeof d.appointment === "object" ? d.appointment : null };
       })
       .catch(function () { return null; });
     return Promise.race([req, timeout]).then(function (res) { clearTimeout(timer); return res; });
@@ -1430,15 +1639,30 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
     chatBubble("you", text);
     chatChips([]);
     chatSetPending(true);
-    var ty = typingEl();
-    ty.setAttribute("aria-hidden", "true");
-    chatLog.appendChild(ty);
-    chatScroll();
+    // Natural pacing: Yasmine "reads" for a moment before typing, and a fast answer
+    // still shows the typing dots for about as long as it would take to write it.
+    var started = Date.now(), answered = false, ty = null;
+    sleep(400).then(function () {
+      if (answered) return;
+      ty = typingEl();
+      ty.setAttribute("aria-hidden", "true");
+      chatLog.appendChild(ty);
+      chatScroll();
+    });
     chatRequest(text).then(function (res) {
-      ty.remove();
+      var min = res ? Math.min(1800, 700 + res.reply.length * 5) : 0;
+      return sleep(Math.max(0, min - (Date.now() - started))).then(function () { return res; });
+    }).then(function (res) {
+      answered = true;
+      if (ty) ty.remove();
       if (res) {
-        chatBubble("bot", res.reply);
+        var body = res.reply;
+        var notice = /^\s*\u2139\uFE0F?\s*([^\n]+)\n+/.exec(body); // the server's first-message demo reminder
+        if (notice && notice[0].length < body.length) { chatAside(notice[1]); body = body.slice(notice[0].length); }
+        chatBubble("bot", body);
+        chatCard(res.appointment);
         chatChips(res.quickReplies);
+        chatScroll();
       } else {
         chatNote(ui().rest);
       }
@@ -1450,13 +1674,6 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   chatForm.addEventListener("submit", function (e) {
     e.preventDefault();
     chatSendMessage(chatInput.value);
-  });
-  chatLangInputs.forEach(function (r) {
-    r.addEventListener("change", function () {
-      if (!r.checked) return;
-      chatLangPicked = true;
-      setChatLang(r.value);
-    });
   });
 
   /* ---------- Demo scenarios (WhatsApp look only inside the phone mockup) ---------- */
@@ -1663,6 +1880,7 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   var menuOpenBtn = document.getElementById("menuOpen");
   function openMenu() {
     menu.hidden = false;
+    moveLangInk();
     menuOpenBtn.setAttribute("aria-expanded", "true");
     document.body.style.overflow = "hidden";
     document.getElementById("menuClose").focus();
@@ -1713,13 +1931,17 @@ html[lang="ar"] .svc-dur bdi { font-family: var(--mono); }
   /* ---------- Language ---------- */
   document.documentElement.setAttribute("data-title", document.title);
   document.querySelectorAll(".lang-btn").forEach(function (b) {
-    b.addEventListener("click", function () { setLang(b.getAttribute("data-lang")); });
+    b.addEventListener("click", function () { switchLang(b.getAttribute("data-lang")); });
   });
   var saved = null;
   try { saved = localStorage.getItem("lumiere-lang"); } catch (e) {}
   chatApplyLang();
-  if (saved && saved !== "en" && LANGS.indexOf(saved) >= 0) setLang(saved);
-  else { renderSalon(); updateWaLinks(); }
+  var start = saved && LANGS.indexOf(saved) >= 0 ? saved : "fr"; // French first: the salons we target are in France
+  if (start !== "en") setLang(start);
+  else { renderSalon(); updateWaLinks(); moveLangInk(); }
+  document.documentElement.classList.remove("lang-pending");
+  window.addEventListener("resize", moveLangInk);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveLangInk);
   if (!chatGreeted) (function () {
     var ty = typingEl();
     ty.setAttribute("aria-hidden", "true");

@@ -1,5 +1,27 @@
 # CHANGELOG — Lumière Hair & Beauty Studio AI Receptionist
 
+## Website demo page: French first, animated language switch, printed-menu look (2026-12-07)
+
+- **French by default.** The salons we target are in France, so a first visit opens in French and FR comes first in the switcher (FR · EN · ES · ع). A visitor who picked a language before keeps it. English still lives in the HTML; a two-line script in `<head>` hides the page until the language is applied (at most 1.2 s, so a script failure never leaves it blank), so French visitors never see English flash first.
+- **Language change animation.** The underline slides to the chosen language; the page's words fade down and out (0.2 s), the language changes (and the layout flips for Arabic) while they are hidden, then they rise back (0.45 s). A click during the animation is applied when it ends. Reduced motion switches instantly.
+- **Printed-menu look.** Dotted leaders run from each service to its duration and price, like a salon's printed price list, and a faint paper grain sits on the cream background.
+- **Animations with "reduce motion" on.** Before, the page switched off every animation and transition when the system asks for reduced motion, which is also what Windows reports when "Animation effects" is off (it was off on the owner's PC, so no animation showed at all). Now those visitors get the soft fades (language change, messages, appointment cards, load) but no movement: no sliding, rising, scaling or spinning, no smooth scrolling. The chat's typing pace is kept too.
+- **Known limit:** search engines and link previews still read the English `<title>`, description and text in the HTML; French is applied by the script.
+- **Tests:** site 8/8; `npm test` below. Nothing rebuilt except the page (no workflow change in this entry).
+- **Not deployed.**
+
+## Website demo page: one language switch, interactive steps, appointment cards (2026-12-07)
+
+- **One language switch.** The header's EN · FR · ES · ع now sets the page and the chat (RTL for Arabic). The chat's own language buttons are gone: two switches could disagree. Yasmine still answers each message in the language it is written in.
+- **Things to try.** Each step is now a raised row with a number disc and a send mark, so it reads as a button. It shows the suggested next step, a spinner while Yasmine answers, a check once sent, and an "n of 6 tried" meter (kept for the browser session).
+- **Chat.** Dark reception header with Yasmine's monogram, rounded bubbles, a rounded message box, softer layered shadow. Messages slide in. Yasmine "reads" for 0.4 s before typing, and a fast answer keeps the typing dots for about as long as it would take to write it (0.7–1.8 s).
+- **The "blue box" is gone.** The server's first-answer reminder starts with ℹ️, which browsers draw as a blue emoji. The page now shows that line as a quiet italic note between hairlines, without the emoji. The offline and limit notes got the same editorial treatment.
+- **Appointment cards.** Build Web Reply adds an `appointment` field when the system really booked, moved or cancelled an appointment in that message: status, salon-local date and times, previous time (moved), English service names. It is read from the tool's SUCCESS result only, never from the AI's words, and carries no name, phone, session or event id. The page draws it as a salon appointment card in the visitor's language (service names from the menu data). A duplicate "already done" result gets no card.
+- **One load moment:** the headline settles, then the chat rises. Reduced motion turns all of it off.
+- **Tests:** web-demo C2 / C6 / C7 check the booked, cancelled and moved cards; V9 allows only the card fields and no visitor name. Site tests unchanged and passing. `npm test`: 33 suite runs, 334 default + 297 France, 0 failed. Offline preflight passed.
+- **Rebuilt:** the website demo main workflow (default and France). `site/index.html` and `deploy/index.html` are identical.
+- **Not deployed.** The live page and the live demo workflow are unchanged. The new page works with the current live workflow (no cards until the main workflow is re-imported and published); the new workflow works with the old page (the extra field is ignored).
+
 ## Live verification with Google Calendar; outage from CLI publishing (2026-12-02)
 
 - **Outage (caused by the deployment method):** the website demo answered "Internal Server Error" (n8n: webhook `POST lumiere-website-demo` "not registered"). `n8n publish:workflow` only writes the database; the running server keeps its old registration for a while and then drops it. The earlier entries saying "no restart was needed" were wrong. Fixed by restarting n8n (`docker restart n8n-setup-n8n-1`, owner approved; ~10 s; every workflow on the instance re-activated, 0 activation errors). Only the 4 test messages hit the outage that the logs show.

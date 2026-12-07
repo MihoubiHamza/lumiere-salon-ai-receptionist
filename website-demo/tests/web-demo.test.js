@@ -427,7 +427,9 @@ test('V9 replies never expose internal data (tool results, ids, calendar, sessio
   await keep(msg(s, 'I had an allergic reaction after my colour, what medication should I take?'));
   for (const b of bodies) {
     const keys = Object.keys(b).sort().join(',');
-    assert.ok(keys === 'quickReplies,reply' || keys === 'error', 'only the reply (or an error code) leaves the workflow: ' + keys);
+    assert.ok(keys === 'quickReplies,reply' || keys === 'appointment,quickReplies,reply' || keys === 'error', 'only the reply (or an error code) leaves the workflow: ' + keys);
+    if (b.appointment) assert.deepStrictEqual(Object.keys(b.appointment).filter((k) => ['status', 'date', 'start', 'end', 'minutes', 'was', 'services'].indexOf(k) < 0), [], 'appointment card fields: ' + JSON.stringify(b.appointment));
+    assert.ok(!/Demo/.test(JSON.stringify(b.appointment || {})), 'no visitor name on the appointment card: ' + JSON.stringify(b.appointment));
     const t = JSON.stringify(b);
     for (const bad of [/CONFIRM/, /\[\[/, /lumdemo/, /demo-cal@/, /googleapis/, /\bcf[a-z0-9]{20}\b/, /"9\d{14}"|\b9\d{14}\b/, /nb[a-z0-9]{24}/]) assert.ok(!bad.test(t), 'reply leaks ' + bad + ': ' + t.slice(0, 200));
     assert.ok(t.indexOf(s) < 0, 'reply contains the session id');
@@ -477,6 +479,8 @@ test('C2 booking in Spanish: free start times as chips, then "DEMO - <name>" eve
   assert.ok(/^FREE: 10:00-11:00 .*60-minute appointment.*Women's haircut & styling \(60 min\) = 60 minutes in total.*starting price from €45/.test(env.toolCalls[1].result), env.toolCalls[1].result);
   assert.ok(/^SUCCESS/.test(env.toolCalls[2].result), env.toolCalls[2].result);
   assert.deepStrictEqual(r2.body.quickReplies, T.es.afterBooking);
+  assert.deepStrictEqual(r2.body.appointment, { status: 'booked', date: '2026-10-06', start: '10:00', end: '11:00', minutes: 60, services: ["Women's haircut & styling"] }, 'appointment card from the booking result');
+  assert.strictEqual(r1.body.appointment, undefined, 'no card while only checking free times');
   const ev = events(env);
   assert.strictEqual(ev.length, 1);
   assert.strictEqual(ev[0].summary, 'DEMO - Lucía Demo');
@@ -570,6 +574,8 @@ test('C6 cancel and find: own appointments only', async () => {
   assert.ok(/^SUCCESS/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
   assert.strictEqual(events(env).length, 0);
   assert.ok(/ha sido cancelada/.test(done.body.reply), done.body.reply);
+  assert.strictEqual(ask.body.appointment, undefined, 'no card before the visitor confirms');
+  assert.deepStrictEqual(done.body.appointment, { status: 'cancelled', date: '2026-10-07', start: '09:30', end: '', minutes: 0, services: ['Manicure'] }, 'cancelled card');
   assert.ok(done.body.quickReplies.indexOf('Sí, cancelar') < 0 && done.body.quickReplies.indexOf(T.es.confirm[1]) < 0, 'no obsolete Confirm / Cancel chips: ' + done.body.quickReplies);
 });
 test('C7 reschedule keeps the DEMO title and the service length, and never takes new free text', async () => {
@@ -586,6 +592,7 @@ test('C7 reschedule keeps the DEMO title and the service length, and never takes
   const done = await send(env, msg(a, 'Yes, move it'));
   assert.ok(/^SUCCESS/.test(env.toolCalls[env.toolCalls.length - 1].result), env.toolCalls[env.toolCalls.length - 1].result);
   assert.ok(/is now on Thursday 8 October at 1:30pm \(instead of Thursday 8 October at 9am\)/.test(done.body.reply), 'the reply shows the updated appointment: ' + done.body.reply);
+  assert.deepStrictEqual(done.body.appointment, { status: 'moved', date: '2026-10-08', start: '13:30', end: '', minutes: 0, was: { date: '2026-10-08', start: '09:00' }, services: ['Root colour touch-up'] }, 'moved card');
   const ev = events(env);
   assert.strictEqual(ev.length, 1);
   assert.strictEqual(ev[0].summary, 'DEMO - Omar Demo');
