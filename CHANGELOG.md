@@ -3,7 +3,7 @@
 ## Deployed: new website page and the appointment-card workflow (2026-12-07/08)
 
 Owner approved and asked for each step.
-- **n8n:** only `Lumière Salon - Website Demo` (lumWebDemoMain01), France build. The live version was backed up first to `D:\lumiere-n8n-backups6-12-07\`. Imported by CLI, checked identical to the repository (all node parameters), published in the n8n editor (version "2026-12-07 appointment cards"); no restart. The 5 tool workflows were unchanged and not touched.
+- **n8n:** only `Lumière Salon - Website Demo` (lumWebDemoMain01), France build. The live version was backed up first to `D:\lumiere-n8n-backups\2026-12-07\`. Imported by CLI, checked identical to the repository (all node parameters), published in the n8n editor (version "2026-12-07 appointment cards"); no restart. The 5 tool workflows were unchanged and not touched.
 - **Live webhook test (fake name, French):** a booking for 8 December 11:00 returned `appointment: booked 11:00-12:00`; the cancel asked for a typed Yes first, and "Oui, annuler" returned `appointment: cancelled`. Nothing is left in the demo calendar from this test.
 - **Website:** `website-demo/deploy/index.html` uploaded to Cloudflare Pages (project hamzamihoubi-site, production; the previous deployment from 24 November held only index.html and stays available for rollback). hamzamihoubi.com serves the new page (French by default, no chat language buttons); www still redirects. A step tapped on the live page got Yasmine's answer, with the demo reminder shown as the quiet line.
 - **Seen, not changed:** in French, the server's cancel and move confirmations name the service in English ("Women's haircut & styling"). This was already the case before.
