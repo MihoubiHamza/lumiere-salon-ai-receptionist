@@ -6,7 +6,7 @@
 - **Small fix:** « 24 h/24 » in the French hero text no longer wraps across two lines on phones (non-breaking space).
 - **Reviewed before deploy:** 320, 375, 768, 900, 1061 and desktop widths in all four languages (no horizontal scroll, no header overlap), a failed request (the error note shows and the controls come back), a malformed or HTML-carrying appointment card (ignored or shown as text), a language switch while waiting for a reply, and the 20-message limit.
 - **Tests:** site 8 passed, web-demo 54 passed; demo workflows up to date. No workflow changed.
-- **Not deployed:** `website-demo/deploy/index.html` is not uploaded to Cloudflare yet.
+- **Deployed (owner approved, 2026-12-08):** `website-demo/deploy/index.html` uploaded to Cloudflare Pages (hamzamihoubi-site, production deployment ab055db6; the previous one stays available for rollback). hamzamihoubi.com serves the new code (reminder-once logic and the « 24 h/24 » fix found in the live HTML). No n8n workflow was touched.
 
 ## Confirmations name the service in the customer's language (2026-12-08)
 
